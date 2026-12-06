@@ -1,0 +1,116 @@
+/* =============================================================================
+   ui/optimizer-styles.css — atelier d'optimisation (optimizer-panel.js), préfixe « opt- »
+   Réutilise les variables du site (--primary, --border, …) avec une valeur de repli.
+   Thème sombre : [data-theme="dark"].
+   ============================================================================= */
+
+.opt-root {
+  --opt-line: var(--border, #e5e7eb);
+  --opt-text: var(--text, #18181b);
+  --opt-muted: var(--text2, #6b7280);
+  --opt-accent: var(--primary, #7c3aed);
+  --opt-accent-soft: var(--primary-light, rgba(124, 58, 237, 0.08));
+  --opt-card: var(--bg-card, #ffffff);
+  --opt-inset: var(--bg-inset, #f4f4f8);
+  --opt-pass: var(--pass, #10b981);
+  --opt-warn: var(--warn, #f59e0b);
+  --opt-fail: var(--fail, #ef4444);
+  font-family: var(--font-body, Inter, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif);
+  color: var(--opt-text);
+  font-size: 0.86rem;
+  display: flex; flex-direction: column; gap: 12px;
+  min-width: 0; max-width: 100%;
+}
+
+/* ---- En-tête ---- */
+.opt-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; }
+.opt-pattern { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+.opt-label { color: var(--opt-muted); font-weight: 700; }
+.opt-pattern-src, .opt-rule-id, .opt-chain-step, .opt-rej-pattern { font-family: var(--mono, "SF Mono", Menlo, "Cascadia Code", monospace); }
+.opt-pattern-src { background: var(--opt-inset); border: 1px solid var(--opt-line); border-radius: 6px; padding: 1px 8px; font-size: 0.9rem; }
+.opt-session { color: var(--opt-muted); font-size: 0.78rem; overflow-wrap: anywhere; min-width: 0; }
+.opt-actions { display: flex; flex-wrap: wrap; gap: 6px 8px; justify-content: flex-end; }
+.opt-btn { padding: 5px 14px; min-height: 32px; border-radius: 40px; border: 1px solid var(--opt-line); background: var(--opt-card); color: var(--opt-text); font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.opt-btn:hover:not(:disabled) { border-color: var(--opt-accent); color: var(--opt-accent); background: var(--opt-accent-soft); }
+.opt-btn:disabled { opacity: .4; cursor: default; }
+.opt-btn:focus-visible, .opt-rejected-toggle:focus-visible { outline: 2px solid var(--opt-accent); outline-offset: 2px; }
+.opt-btn-primary, .opt-btn-apply { background: var(--opt-accent); border-color: var(--opt-accent); color: #fff; }
+.opt-btn-primary:hover:not(:disabled), .opt-btn-apply:hover:not(:disabled) { background: var(--primary-hover, #6d28d9); border-color: var(--primary-hover, #6d28d9); color: #fff; }
+.opt-status { min-height: 1.2em; color: var(--opt-muted); font-size: 0.8rem; }
+.opt-status:empty { min-height: 0; }
+
+/* ---- Bandeaux ---- */
+.opt-banners { display: flex; flex-direction: column; gap: 8px; }
+.opt-banners:empty, .opt-summary:empty { display: none; }
+.opt-banner { border-left: 4px solid; border-radius: 0 10px 10px 0; padding: 10px 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.opt-banner-warn { border-left-color: var(--opt-warn); background: var(--warn-bg, #fef3c7); }
+.opt-banner-fail { border-left-color: var(--opt-fail); background: var(--fail-bg, #fee2e2); }
+.opt-banner-pass { border-left-color: var(--opt-pass); background: var(--pass-bg, #d1fae5); }
+.opt-banner-info { border-left-color: var(--opt-accent); background: var(--opt-accent-soft); }
+.opt-banner-warn .opt-banner-title { color: #92400e; }
+.opt-banner-fail .opt-banner-title { color: #b91c1c; }
+.opt-banner-pass .opt-banner-title { color: #065f46; }
+.opt-banner-info .opt-banner-title { color: var(--opt-accent); }
+[data-theme="dark"] .opt-banner-warn .opt-banner-title { color: #fbbf24; }
+[data-theme="dark"] .opt-banner-fail .opt-banner-title { color: #fca5a5; }
+[data-theme="dark"] .opt-banner-pass .opt-banner-title { color: #6ee7b7; }
+.opt-chain { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 2px; }
+.opt-chain-step { background: var(--opt-card); border: 1px solid var(--opt-line); border-radius: 6px; padding: 1px 8px; font-size: 0.82rem; overflow-wrap: anywhere; }
+.opt-chain-arrow { color: var(--opt-accent); font-weight: 800; }
+.opt-chain-gain { margin-top: 6px; font-weight: 700; font-size: 0.82rem; }
+
+/* ---- Cartes de suggestion ---- */
+.opt-list { display: flex; flex-direction: column; gap: 12px; }
+.opt-card { background: var(--opt-card); border: 1px solid var(--opt-line); border-left: 4px solid var(--opt-line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.opt-card-redos { border-left-color: var(--opt-fail); }
+.opt-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 10px; }
+.opt-num { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; border-radius: 999px; background: var(--opt-accent); color: #fff; font-size: 0.74rem; font-weight: 800; }
+.opt-rule { font-weight: 700; }
+.opt-rule-id { color: var(--opt-muted); font-size: 0.72rem; }
+.opt-badge { display: inline-block; padding: 0 9px; border-radius: 999px; border: 1px solid; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+.opt-badge-redos { color: #b91c1c; background: rgba(239, 68, 68, .12); border-color: rgba(239, 68, 68, .45); }
+.opt-badge-pass { color: #065f46; background: var(--pass-bg, #d1fae5); border-color: rgba(16, 185, 129, .5); }
+.opt-badge-warn { color: #92400e; background: var(--warn-bg, #fef3c7); border-color: rgba(245, 158, 11, .5); }
+[data-theme="dark"] .opt-badge-redos { color: #fca5a5; }
+[data-theme="dark"] .opt-badge-pass { color: #6ee7b7; }
+[data-theme="dark"] .opt-badge-warn { color: #fbbf24; }
+
+/* ---- Diff : couleur ET signes − / + ET barré / souligné ---- */
+.opt-diff { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.opt-diff-row { display: flex; align-items: baseline; gap: 8px; padding: 5px 10px; border-radius: 8px; min-width: 0; }
+.opt-diff-del { background: rgba(239, 68, 68, .08); }
+.opt-diff-ins { background: rgba(16, 185, 129, .10); }
+.opt-sign { flex: 0 0 auto; font-family: var(--mono, monospace); font-weight: 800; }
+.opt-diff-del .opt-sign { color: #b91c1c; }
+.opt-diff-ins .opt-sign { color: #047857; }
+[data-theme="dark"] .opt-diff-del .opt-sign { color: #fca5a5; }
+[data-theme="dark"] .opt-diff-ins .opt-sign { color: #6ee7b7; }
+.opt-diff-code { font-family: var(--mono, "SF Mono", Menlo, monospace); font-size: 0.88rem; overflow-wrap: anywhere; min-width: 0; white-space: pre-wrap; }
+.opt-ctx { color: var(--opt-muted); }
+.opt-del { background: rgba(239, 68, 68, .28); color: inherit; text-decoration: line-through; text-decoration-thickness: 2px; border-radius: 3px; padding: 0 2px; }
+.opt-ins { background: rgba(16, 185, 129, .30); color: inherit; text-decoration: underline; text-decoration-thickness: 2px; border-radius: 3px; padding: 0 2px; }
+.opt-ins-empty { text-decoration: none; font-weight: 800; }
+
+.opt-reason { margin: 0 0 8px; color: var(--opt-muted); line-height: 1.5; overflow-wrap: anywhere; }
+.opt-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.8rem; }
+.opt-fact { white-space: nowrap; }
+.opt-steps-none { color: var(--opt-muted); }
+.opt-steps-worse { color: #b45309; }
+.opt-card-foot { display: flex; justify-content: flex-end; margin-top: 10px; }
+
+/* ---- Rejetées ---- */
+.opt-rejected:empty { display: none; }
+.opt-rejected-toggle { display: block; width: 100%; text-align: left; background: transparent; border: 1px dashed var(--opt-line); border-radius: 10px; padding: 8px 12px; color: var(--opt-muted); font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+.opt-rejected-toggle:hover { border-color: var(--opt-accent); color: var(--opt-accent); }
+.opt-rej { margin-top: 8px; padding: 10px 14px; border: 1px solid var(--opt-line); border-radius: 10px; background: var(--opt-inset); }
+.opt-rej-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.opt-rej-pattern { font-size: 0.82rem; overflow-wrap: anywhere; }
+.opt-rej-why, .opt-rej-reason { margin: 6px 0 0; font-size: 0.8rem; color: var(--opt-muted); line-height: 1.5; overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .opt-head { grid-template-columns: minmax(0, 1fr); }
+  .opt-actions { justify-content: flex-start; }
+  .opt-card { padding: 12px; }
+  .opt-fact { white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) { .opt-root * { transition: none !important; animation: none !important; } }
