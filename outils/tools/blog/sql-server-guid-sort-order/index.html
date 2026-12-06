@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SQL Server GUID Sort Order Explained: Why Indexes Fragment</title>
+<meta name="description" content="SQL Server doesn't sort a GUID like .NET does: bytes are reordered, so UUID v7 won't fix index fragmentation. Diagrams, sourced data, real fixes.">
+<meta name="keywords" content="sql server guid sort order, uniqueidentifier ordering, guid.createversion7 sql server, newsequentialid, guid index fragmentation, guid byte order">
+<meta name="robots" content="index, follow">
+<meta name="author" content="Mathias Kouadio">
+<link rel="canonical" href="https://www.devstoolsbox.dev/tools/blog/sql-server-guid-sort-order/">
+<link rel="alternate" hreflang="fr" href="https://www.devstoolsbox.dev/fr/blog/sql-server-guid-sort-order/">
+<link rel="alternate" hreflang="en" href="https://www.devstoolsbox.dev/tools/blog/sql-server-guid-sort-order/">
+<link rel="alternate" hreflang="x-default" href="https://www.devstoolsbox.dev/tools/blog/sql-server-guid-sort-order/">
+<link rel="stylesheet" href="article-styles.css">
+
+<meta property="og:title" content="SQL Server GUID Sort Order Explained: Why Indexes Fragment">
+<meta property="og:description" content="Why an "increasing" GUID isn't increasing for a SQL Server index: interactive diagrams, sourced measurements, strategies.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://www.devstoolsbox.dev/tools/blog/sql-server-guid-sort-order/">
+<meta property="og:site_name" content="DevToolbox">
+<meta property="og:image" content="https://www.devstoolsbox.dev/og/sql-server-guid-sort-order-cover.webp">
+<meta property="article:published_time" content="2026-11-04">
+<meta property="article:modified_time" content="2026-11-04">
+<meta property="article:author" content="Mathias Kouadio">
+
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="SQL Server GUID Sort Order Explained: Why Indexes Fragment">
+<meta name="twitter:description" content="Why an "increasing" GUID isn't increasing for a SQL Server index: interactive diagrams, sourced measurements, strategies.">
+<meta name="twitter:image" content="https://www.devstoolsbox.dev/og/sql-server-guid-sort-order-cover.webp">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Why SQL Server sorts GUIDs differently, and what it means for your indexes",
+  "description": "How SQL Server compares a uniqueidentifier, why that order differs from .NET's and from the displayed string, and what it means for UUID v7 and your clustered indexes.",
+  "image": "https://www.devstoolsbox.dev/og/sql-server-guid-sort-order-cover.webp",
+  "datePublished": "2026-11-04",
+  "dateModified": "2026-11-04",
+  "inLanguage": "en",
+  "author": {
+    "@type": "Person",
+    "name": "Mathias Kouadio",
+    "url": "https://www.devstoolsbox.dev/about/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "DevToolbox",
+    "url": "https://www.devstoolsbox.dev/",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://www.devstoolsbox.dev/logo.svg"
+    }
+  },
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://www.devstoolsbox.dev/blog/sql-server-guid-sort-order/"
+  }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://www.devstoolsbox.dev/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Blog",
+      "item": "https://www.devstoolsbox.dev/blog/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "SQL Server GUID sort order",
+      "item": "https://www.devstoolsbox.dev/blog/sql-server-guid-sort-order/"
+    }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Why doesn't SQL Server sort GUIDs the way .NET does?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The platforms compare differently: .NET follows the string's order, SQL Server reads the last six bytes first, then the other groups moving backward. Microsoft documents this gap between Guid and SqlGuid."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does Guid.CreateVersion7() reduce fragmentation on SQL Server?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No, not for a clustered index. SQL Server reads the timestamp bytes last, so a 25,000-insert measurement gives v7 results equivalent to a random GUID's."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is NEWSEQUENTIALID() suitable for a public identifier or a secret?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Avoid it for anything that must stay unpredictable: values are guessable and the function only works as a DEFAULT. Prefer a v4 for a token."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I measure the fragmentation of my GUID index?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Query sys.dm_db_index_physical_stats in SAMPLED or DETAILED mode: leaf-page fullness is often more revealing than the fragmentation percentage alone."
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<div class="page">
+
+<header class="site-header">
+  <a href="/" class="logo">DevToolbox</a>
+  <div class="header-controls">
+    <div class="pill-group">
+      <button class="pill-btn" id="themeBtn" type="button">🌙 Dark</button>
+    </div>
+    <div class="pill-group">
+      <a href="/blog/sql-server-guid-sort-order/" class="pill-btn active">EN</a>
+      <a href="/fr/blog/sql-server-guid-sort-order/" class="pill-btn">FR</a>
+    </div>
+  </div>
+</header>
+
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <ol>
+    <li><a href="/">Home</a></li>
+    <li><a href="/blog/">Blog</a></li>
+    <li aria-current="page">SQL Server GUID sort order</li>
+  </ol>
+</nav>
+
+<main>
+<article class="article-card">
+
+  <h1>Why SQL Server sorts GUIDs differently, and what it means for your indexes</h1>
+
+  <div class="article-meta">
+    <span>By <a href="/about/">Mathias Kouadio</a></span>
+    <span class="dot"></span>
+    <time datetime="2026-11-04">November 4, 2026</time>
+    <span class="dot"></span>
+    <span>13 min read</span>
+  </div>
+
+  <nav class="toc" aria-label="Table of contents">
+    <div class="toc-title">Table of contents</div>
+    <ol>
+      <li><a href="#pieges">The five pitfalls at a glance</a></li>
+      <li><a href="#octets">A GUID is 16 bytes</a></li>
+      <li><a href="#ordre-dotnet">First surprise: .NET stores the bytes differently</a></li>
+      <li><a href="#ordre-sql">Second surprise: SQL Server compares in a third order</a></li>
+      <li><a href="#index-clustered">Why it matters: the clustered index and page splits</a></li>
+      <li><a href="#uuid-v7">What this means for UUID v7</a></li>
+      <li><a href="#strategies">Which strategy should you pick?</a></li>
+      <li><a href="#verifier">Check it on your own database</a></li>
+      <li><a href="#faq">Frequently asked questions</a></li>
+      <li><a href="#lexique">Illustrated glossary</a></li>
+    </ol>
+  </nav>
+
+  <p>In 2026, a developer described on his blog how a change that looked harmless, swapping random GUIDs for UUID v7 values that are supposed to sort by time, turned a production insert job from 20 minutes into several hours on SQL Server (<a href="https://pejmannik.dev/blog/uuid_v7_for_sql_server_indexes_still_a_bad_idea/" target="_blank" rel="noopener">his write-up</a>). The cause is a little-known quirk: SQL Server doesn't order a <code>uniqueidentifier</code> the way you read it on screen, nor the way .NET compares it.</p>
+  <p>This article takes the mechanism apart in five diagrams, one of which you can play with. By the end you'll be able to read a GUID the way SQL Server reads it, understand why an "increasing" identifier isn't always increasing for an index, and pick a strategy that fits your project. Technical terms are explained as they come up and collected in an <a href="#lexique">illustrated glossary</a> at the end.</p>
+
+  <h2 id="pieges">The five pitfalls at a glance</h2>
+  <p>Here's the short version. Each row is detailed below, with sources.</p>
+  <div class="table-scroll">
+  <table class="dec-table">
+    <thead><tr><th>#</th><th>Pitfall</th><th>Severity</th><th>Consequence</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Assuming the displayed order is SQL Server's order</td><td><span class="sev-badge sev-high">High</span></td><td>A GUID that looks bigger is ranked before a smaller one; surprising sorting and paging</td><td>Test with an <code>ORDER BY</code> or the comparator</td></tr>
+      <tr><td>2</td><td>Using <code>Guid.CreateVersion7()</code> as a clustered key</td><td><span class="sev-badge sev-high">High</span></td><td>Index as fragmented as with a random GUID (≈ 99% measured)</td><td><code>NEWSEQUENTIALID()</code>, the EF Core generator, or keep the GUID out of the clustered key</td></tr>
+      <tr><td>3</td><td>Sorting in memory (LINQ) then paging in the database, or the reverse</td><td><span class="sev-badge sev-medium">Medium</span></td><td>Two different orders, so inconsistent pages</td><td>Sort and page in the same place</td></tr>
+      <tr><td>4</td><td>Writing <code>ToByteArray()</code> as-is into a binary column</td><td><span class="sev-badge sev-medium">Medium</span></td><td>A third order: ≈ 11% of v7 pairs stay in creation order (simulation)</td><td>Use <code>uniqueidentifier</code> or the provider's conversion</td></tr>
+      <tr><td>5</td><td>Misusing <code>NEWSEQUENTIALID()</code></td><td><span class="sev-badge sev-low">Low</span></td><td>Guessable values, only usable as a <code>DEFAULT</code></td><td>One source of identifiers; v4 for secrets</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2 id="octets">A GUID is 16 bytes</h2>
+  <p>A GUID is written with 32 hexadecimal digits grouped as 8-4-4-4-12: <code>01020304-0506-0708-090a-0b0c0d0e0f10</code>. Each pair of digits is one <span class="term" title="A byte is a value from 0 to 255, written with two hexadecimal digits (00 to ff).">byte</span>, so 16 bytes in total. From here on, let's number them 0 to 15, left to right, as they appear in the string.</p>
+  <figure class="diagram">
+    <svg viewBox="0 0 680 160" role="img" aria-labelledby="f1t f1d"><title id="f1t">Anatomy of a GUID: 16 bytes in 5 groups</title><desc id="f1d">A GUID is written as 5 groups of hexadecimal digits (8, 4, 4, 4 and 12 digits), i.e. 4, 2, 2, 2 and 6 bytes, numbered 0 to 15.</desc><path d="M20 56 L20 50 L176 50 L176 56" fill="none" stroke="#8b5cf6" stroke-width="2"/><text x="98.0" y="26" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text2)">8 digits</text><text x="98.0" y="40" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text2)">4 bytes</text><path d="M180 56 L180 50 L256 50 L256 56" fill="none" stroke="#10b981" stroke-width="2"/><text x="218.0" y="26" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text2)">4 digits</text><text x="218.0" y="40" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text2)">2 bytes</text><path d="M260 56 L260 50 L336 50 L336 56" fill="none" stroke="#f59e0b" stroke-width="2"/><text x="298.0" y="26" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text2)">4 digits</text><text x="298.0" y="40" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text2)">2 bytes</text><path d="M340 56 L340 50 L416 50 L416 56" fill="none" stroke="#ef4444" stroke-width="2"/><text x="378.0" y="26" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text2)">4 digits</text><text x="378.0" y="40" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text2)">2 bytes</text><path d="M420 56 L420 50 L656 50 L656 56" fill="none" stroke="#3b82f6" stroke-width="2"/><text x="538.0" y="26" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text2)">12 digits</text><text x="538.0" y="40" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text2)">6 bytes</text><rect x="20" y="62" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="38.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">01</text><text x="38" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">0</text><rect x="60" y="62" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="78.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">02</text><text x="78" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">1</text><rect x="100" y="62" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="118.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">03</text><text x="118" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">2</text><rect x="140" y="62" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="158.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">04</text><text x="158" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">3</text><rect x="180" y="62" width="36" height="34" rx="6" fill="#10b981" fill-opacity=".22" stroke="#10b981" stroke-width="1.5"/><text x="198.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">05</text><text x="198" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">4</text><rect x="220" y="62" width="36" height="34" rx="6" fill="#10b981" fill-opacity=".22" stroke="#10b981" stroke-width="1.5"/><text x="238.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">06</text><text x="238" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">5</text><rect x="260" y="62" width="36" height="34" rx="6" fill="#f59e0b" fill-opacity=".22" stroke="#f59e0b" stroke-width="1.5"/><text x="278.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">07</text><text x="278" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">6</text><rect x="300" y="62" width="36" height="34" rx="6" fill="#f59e0b" fill-opacity=".22" stroke="#f59e0b" stroke-width="1.5"/><text x="318.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">08</text><text x="318" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">7</text><rect x="340" y="62" width="36" height="34" rx="6" fill="#ef4444" fill-opacity=".22" stroke="#ef4444" stroke-width="1.5"/><text x="358.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">09</text><text x="358" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">8</text><rect x="380" y="62" width="36" height="34" rx="6" fill="#ef4444" fill-opacity=".22" stroke="#ef4444" stroke-width="1.5"/><text x="398.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0a</text><text x="398" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">9</text><rect x="420" y="62" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="438.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0b</text><text x="438" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">10</text><rect x="460" y="62" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="478.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0c</text><text x="478" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">11</text><rect x="500" y="62" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="518.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0d</text><text x="518" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">12</text><rect x="540" y="62" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="558.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0e</text><text x="558" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">13</text><rect x="580" y="62" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="598.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0f</text><text x="598" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">14</text><rect x="620" y="62" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="638.0" y="83.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">10</text><text x="638" y="116" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">15</text><text x="340" y="142" text-anchor="middle" font-size="11" font-weight="400" fill="var(--text3)">Byte number (0 to 15), as read in the string</text></svg>
+    <figcaption><strong>Figure 1.</strong> A GUID is a sequence of 16 bytes. The colors mark the five groups, which we'll follow in every diagram.</figcaption>
+  </figure>
+  <div class="callout callout-info">
+    <strong>Quick reminder.</strong> A byte is 8 bits: a value from 0 to 255, written with two hexadecimal digits (00 to ff). <em>Hexadecimal</em> counts in base 16: the digits 0 to 9, then the letters a to f for 10 to 15.
+  </div>
+  <p>Everything that follows boils down to one question: in what order are these 16 bytes compared when two GUIDs have to be ranked? The answer depends on <em>who</em> is comparing.</p>
+
+  <h2 id="ordre-dotnet">First surprise: .NET stores the bytes differently</h2>
+  <p>When .NET keeps a <code>Guid</code> in memory, it doesn't preserve the string's byte order. The first three groups are stored as integers, and on common processors an integer is written with its <em>least significant</em> byte first. That's <span class="term" title="Little-endian: the least significant byte is written first. The number 0x01020304 is written 04 03 02 01.">little-endian</span>. Only the last two groups keep the string's order. For example, <code>01 02 03 04</code> becomes <code>04 03 02 01</code>.</p>
+  <figure class="diagram">
+    <svg viewBox="0 0 680 220" role="img" aria-labelledby="f2t f2d"><title id="f2t">Byte order: displayed string versus .NET memory</title><desc id="f2d">The first 4 bytes, then the next 2, then the next 2 are reversed in memory; the last 8 stay in place.</desc><text x="20" y="28" text-anchor="start" font-size="12" font-weight="700" fill="var(--text2)">Displayed string (RFC order)</text><text x="20" y="128" text-anchor="start" font-size="12" font-weight="700" fill="var(--text2)">Memory layout in .NET and SQL Server (ToByteArray)</text><path d="M158 74 C158 114 38 100 38 140" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-opacity=".75"/><path d="M118 74 C118 114 78 100 78 140" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-opacity=".75"/><path d="M78 74 C78 114 118 100 118 140" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-opacity=".75"/><path d="M38 74 C38 114 158 100 158 140" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-opacity=".75"/><path d="M238 74 C238 114 198 100 198 140" fill="none" stroke="#10b981" stroke-width="2" stroke-opacity=".75"/><path d="M198 74 C198 114 238 100 238 140" fill="none" stroke="#10b981" stroke-width="2" stroke-opacity=".75"/><path d="M318 74 C318 114 278 100 278 140" fill="none" stroke="#f59e0b" stroke-width="2" stroke-opacity=".75"/><path d="M278 74 C278 114 318 100 318 140" fill="none" stroke="#f59e0b" stroke-width="2" stroke-opacity=".75"/><path d="M358 74 C358 114 358 100 358 140" fill="none" stroke="#ef4444" stroke-width="2" stroke-opacity=".75"/><path d="M398 74 C398 114 398 100 398 140" fill="none" stroke="#ef4444" stroke-width="2" stroke-opacity=".75"/><path d="M438 74 C438 114 438 100 438 140" fill="none" stroke="#3b82f6" stroke-width="2" stroke-opacity=".75"/><path d="M478 74 C478 114 478 100 478 140" fill="none" stroke="#3b82f6" stroke-width="2" stroke-opacity=".75"/><path d="M518 74 C518 114 518 100 518 140" fill="none" stroke="#3b82f6" stroke-width="2" stroke-opacity=".75"/><path d="M558 74 C558 114 558 100 558 140" fill="none" stroke="#3b82f6" stroke-width="2" stroke-opacity=".75"/><path d="M598 74 C598 114 598 100 598 140" fill="none" stroke="#3b82f6" stroke-width="2" stroke-opacity=".75"/><path d="M638 74 C638 114 638 100 638 140" fill="none" stroke="#3b82f6" stroke-width="2" stroke-opacity=".75"/><rect x="20" y="40" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="38.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">01</text><rect x="20" y="140" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="38.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">04</text><rect x="60" y="40" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="78.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">02</text><rect x="60" y="140" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="78.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">03</text><rect x="100" y="40" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="118.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">03</text><rect x="100" y="140" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="118.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">02</text><rect x="140" y="40" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="158.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">04</text><rect x="140" y="140" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="158.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">01</text><rect x="180" y="40" width="36" height="34" rx="6" fill="#10b981" fill-opacity=".22" stroke="#10b981" stroke-width="1.5"/><text x="198.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">05</text><rect x="180" y="140" width="36" height="34" rx="6" fill="#10b981" fill-opacity=".22" stroke="#10b981" stroke-width="1.5"/><text x="198.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">06</text><rect x="220" y="40" width="36" height="34" rx="6" fill="#10b981" fill-opacity=".22" stroke="#10b981" stroke-width="1.5"/><text x="238.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">06</text><rect x="220" y="140" width="36" height="34" rx="6" fill="#10b981" fill-opacity=".22" stroke="#10b981" stroke-width="1.5"/><text x="238.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">05</text><rect x="260" y="40" width="36" height="34" rx="6" fill="#f59e0b" fill-opacity=".22" stroke="#f59e0b" stroke-width="1.5"/><text x="278.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">07</text><rect x="260" y="140" width="36" height="34" rx="6" fill="#f59e0b" fill-opacity=".22" stroke="#f59e0b" stroke-width="1.5"/><text x="278.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">08</text><rect x="300" y="40" width="36" height="34" rx="6" fill="#f59e0b" fill-opacity=".22" stroke="#f59e0b" stroke-width="1.5"/><text x="318.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">08</text><rect x="300" y="140" width="36" height="34" rx="6" fill="#f59e0b" fill-opacity=".22" stroke="#f59e0b" stroke-width="1.5"/><text x="318.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">07</text><rect x="340" y="40" width="36" height="34" rx="6" fill="#ef4444" fill-opacity=".22" stroke="#ef4444" stroke-width="1.5"/><text x="358.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">09</text><rect x="340" y="140" width="36" height="34" rx="6" fill="#ef4444" fill-opacity=".22" stroke="#ef4444" stroke-width="1.5"/><text x="358.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">09</text><rect x="380" y="40" width="36" height="34" rx="6" fill="#ef4444" fill-opacity=".22" stroke="#ef4444" stroke-width="1.5"/><text x="398.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0a</text><rect x="380" y="140" width="36" height="34" rx="6" fill="#ef4444" fill-opacity=".22" stroke="#ef4444" stroke-width="1.5"/><text x="398.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0a</text><rect x="420" y="40" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="438.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0b</text><rect x="420" y="140" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="438.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0b</text><rect x="460" y="40" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="478.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0c</text><rect x="460" y="140" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="478.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0c</text><rect x="500" y="40" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="518.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0d</text><rect x="500" y="140" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="518.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0d</text><rect x="540" y="40" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="558.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0e</text><rect x="540" y="140" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="558.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0e</text><rect x="580" y="40" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="598.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0f</text><rect x="580" y="140" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="598.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0f</text><rect x="620" y="40" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="638.0" y="61.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">10</text><rect x="620" y="140" width="36" height="34" rx="6" fill="#3b82f6" fill-opacity=".22" stroke="#3b82f6" stroke-width="1.5"/><text x="638.0" y="161.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">10</text><text x="340" y="202" text-anchor="middle" font-size="11" font-weight="400" fill="var(--text3)">The first three groups are reversed (little-endian). The last two don't move.</text></svg>
+    <figcaption><strong>Figure 2.</strong> The first 8 bytes are reversed group by group; the last 8 stay put. This is the layout <code>Guid.ToByteArray()</code> returns.</figcaption>
+  </figure>
+  <p>SQL Server stores a <code>uniqueidentifier</code> the same way: dbi-services shows it by casting a GUID to <code>binary(16)</code> (<a href="https://www.dbi-services.com/blog/why-uuidv7-does-not-reduce-fragmentation-in-sql-server/" target="_blank" rel="noopener">source</a>).</p>
+  <p>That in-memory layout doesn't change how .NET <em>compares</em> two <code>Guid</code> values, though. <code>Guid.CompareTo()</code> compares the fields in order (the first integer, then the second, and so on), which amounts to comparing the string's bytes left to right, as Microsoft's Raymond Chen explains (<a href="https://devblogs.microsoft.com/oldnewthing/20190426-00/?p=102450" target="_blank" rel="noopener">How many ways are there to sort GUIDs?</a>). It's also the order of an in-memory LINQ sort: for .NET, sorting a <code>Guid</code> simply follows the displayed string.</p>
+  <div class="callout callout-warn">
+    <strong>A neighboring trap.</strong> If you write the result of <code>ToByteArray()</code> as-is into a binary column, you get yet another order. In my simulation of 100,000 UUID v7 pairs generated one second apart, only about 11% of the pairs stay in creation order when you compare those raw bytes.
+  </div>
+
+  <h2 id="ordre-sql">Second surprise: SQL Server compares in a third order</h2>
+  <p>Microsoft documents it: for the <code>uniqueidentifier</code> type, ordering isn't obtained by comparing the two values' bit patterns (<a href="https://learn.microsoft.com/en-us/sql/t-sql/data-types/uniqueidentifier-transact-sql" target="_blank" rel="noopener">type documentation</a>). The ADO.NET documentation adds that <code>SqlGuid.CompareTo</code> follows SQL Server's behavior, where the last six bytes are the most significant, while <code>Guid</code> evaluates all 16 bytes in order (<a href="https://learn.microsoft.com/en-us/sql/connect/ado-net/sql/compare-guid-uniqueidentifier-values" target="_blank" rel="noopener">comparing GUID and uniqueidentifier values</a>).</p>
+  <p>In practice, SQL Server first compares bytes 10 to 15 of the in-memory representation, then bytes 8 and 9, then 6 and 7, then 4 and 5, and finally bytes 0 to 3. This permutation appears in the .NET runtime's <code>SqlGuid</code> code, and dbi-services checked it against 10,000 values, with no mismatch, on SQL Server 2022. Microsoft doesn't spell out the full sequence: it's established by that code and by measurements, which cover a specific engine version.</p>
+  <p>The diagram below applies both transformations to a GUID of your choice. Hover over or focus a byte to follow its path.</p>
+  <figure class="diagram" id="shuffleFig">
+    <div class="chip-row" id="presetRow" role="group" aria-label="Example GUIDs">
+      <button class="chip active" type="button" data-guid="01020304-0506-0708-090a-0b0c0d0e0f10">Teaching example</button>
+      <button class="chip" type="button" data-guid="019171f3-7a4c-7e21-8b2a-1f6c4e8d9a01">A UUID v7</button>
+      <button class="chip" type="button" data-guid="ffffffff-ffff-ffff-ffff-000000000000">dbi-services example</button>
+      <button class="chip" type="button" id="randBtn">A random v4</button>
+    </div>
+    <input class="hex-input" id="shuffleInput" type="text" spellcheck="false" autocomplete="off" aria-label="Paste your own GUID (32 hexadecimal digits)" placeholder="Paste your own GUID (32 hexadecimal digits)">
+    <div class="chip-row" id="modeRow" role="group" aria-label="Color mode">
+      <button class="chip active" type="button" data-mode="groups">Color by group</button>
+      <button class="chip" type="button" data-mode="v7">Color as a UUID v7</button>
+    </div>
+    <svg id="shuffleSvg" viewBox="0 0 680 336" role="group" aria-label="Interactive diagram: the path of each GUID byte, from the string to SQL Server's comparison order"></svg>
+    <div id="shuffleLegend" style="text-align:center;font-size:.78rem;color:var(--text2);margin-top:8px"></div>
+    <figcaption id="shuffleCap" aria-live="polite"></figcaption>
+  </figure>
+  <p><strong>How to read it.</strong> Row ① is the string you see. Row ② shows the bytes as they're laid out in memory. Row ③ gives SQL Server's priority order: the leftmost byte is compared first, the rightmost last. Pick "Color as a UUID v7" to see where the timestamp lands.</p>
+  <p>A ten-second test you can run (example from dbi-services):</p>
+  <pre><code>SELECT g
+FROM (VALUES (CAST('00000000-0000-0000-0000-000000000001' AS uniqueidentifier)),
+             (CAST('ffffffff-ffff-ffff-ffff-000000000000' AS uniqueidentifier))) AS t(g)
+ORDER BY g;</code></pre>
+  <p>Expected result: <code>ffffffff-ffff-ffff-ffff-000000000000</code> comes out <em>before</em> <code>00000000-0000-0000-0000-000000000001</code>, even though it's "bigger" on screen. I reproduced this ranking with the code behind our comparator, which was used to prepare this article.</p>
+
+  <a href="https://www.devstoolsbox.dev/tools/csharp-guid-generator/#compare=eyJhIjoiZmZmZmZmZmYtZmZmZi1mZmZmLWZmZmYtMDAwMDAwMDAwMDAwIiwiYiI6IjAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSJ9" class="btn-cta">⚖️ See this trap in the comparator (pair pre-filled)</a>
+
+  <h2 id="index-clustered">Why it matters: the clustered index and page splits</h2>
+  <p>In SQL Server, a primary key creates a <span class="term" title="Clustered index: the table's rows are physically stored in the order of the key.">clustered index</span> by default: the table's rows are stored in that key's order, unless you explicitly ask for <code>NONCLUSTERED</code> (<a href="https://learn.microsoft.com/en-us/sql/relational-databases/tables/create-primary-keys" target="_blank" rel="noopener">documentation</a>). Storage is organized in 8 KB <span class="term" title="A page is an 8 KB block, SQL Server's unit of storage.">pages</span>.</p>
+  <p>When a row has to go in the middle of an already full page, SQL Server cuts that page in two: a <span class="term" title="Page split: a full page is divided into two half-filled pages to make room.">page split</span>. After many splits, pages are half empty and scattered. The index is then <em>fragmented</em>: it takes more space and needs more reads.</p>
+  <figure class="diagram">
+    <svg viewBox="0 0 680 262" role="img" aria-labelledby="f4t f4d"><title id="f4t">Page split: inserting in the middle versus at the end</title><desc id="f4d">Inserting 25 into a full page holding 10, 20, 30, 40 splits it into two half-full pages; inserting 50 simply opens a new page.</desc><text x="172" y="20" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fail)">Key lands in the middle</text><text x="512" y="20" text-anchor="middle" font-size="12" font-weight="700" fill="var(--pass)">Increasing key</text><rect x="100" y="34" width="144" height="44" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/><rect x="106" y="42" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="121" y="61" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">10</text><rect x="140" y="42" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="155" y="61" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">20</text><rect x="174" y="42" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="189" y="61" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">30</text><rect x="208" y="42" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="223" y="61" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">40</text><rect x="440" y="34" width="144" height="44" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/><rect x="446" y="42" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="461" y="61" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">10</text><rect x="480" y="42" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="495" y="61" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">20</text><rect x="514" y="42" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="529" y="61" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">30</text><rect x="548" y="42" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="563" y="61" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">40</text><text x="172" y="100" text-anchor="middle" font-size="11" font-weight="700" fill="var(--fail)">insert 25</text><text x="512" y="100" text-anchor="middle" font-size="11" font-weight="700" fill="var(--pass)">insert 50</text><path d="M172 106 L172 128" stroke="var(--fail)" stroke-width="2" marker-end="url(#ar1)"/><path d="M512 106 L512 128" stroke="var(--pass)" stroke-width="2" marker-end="url(#ar2)"/><defs><marker id="ar1" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="var(--fail)"/></marker><marker id="ar2" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="var(--pass)"/></marker></defs><rect x="14" y="136" width="144" height="44" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/><rect x="20" y="144" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="35" y="163" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">10</text><rect x="54" y="144" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="69" y="163" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">20</text><rect x="88" y="144" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="103" y="163" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">25</text><rect x="122" y="144" width="30" height="28" rx="5" fill="none" stroke="var(--text3)" stroke-dasharray="3 3"/><rect x="176" y="136" width="144" height="44" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/><rect x="182" y="144" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="197" y="163" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">30</text><rect x="216" y="144" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="231" y="163" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">40</text><rect x="250" y="144" width="30" height="28" rx="5" fill="none" stroke="var(--text3)" stroke-dasharray="3 3"/><rect x="284" y="144" width="30" height="28" rx="5" fill="none" stroke="var(--text3)" stroke-dasharray="3 3"/><rect x="364" y="136" width="144" height="44" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/><rect x="370" y="144" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="385" y="163" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">10</text><rect x="404" y="144" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="419" y="163" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">20</text><rect x="438" y="144" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="453" y="163" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">30</text><rect x="472" y="144" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="487" y="163" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">40</text><rect x="516" y="136" width="144" height="44" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/><rect x="522" y="144" width="30" height="28" rx="5" fill="var(--primary)" fill-opacity=".2" stroke="var(--primary)"/><text x="537" y="163" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">50</text><rect x="556" y="144" width="30" height="28" rx="5" fill="none" stroke="var(--text3)" stroke-dasharray="3 3"/><rect x="590" y="144" width="30" height="28" rx="5" fill="none" stroke="var(--text3)" stroke-dasharray="3 3"/><rect x="624" y="144" width="30" height="28" rx="5" fill="none" stroke="var(--text3)" stroke-dasharray="3 3"/><text x="172" y="206" text-anchor="middle" font-size="11" font-weight="400" fill="var(--text2)">2 half-full pages</text><text x="172" y="222" text-anchor="middle" font-size="11" font-weight="400" fill="var(--text3)">(page split: the page was cut in two)</text><text x="512" y="206" text-anchor="middle" font-size="11" font-weight="400" fill="var(--text2)">1 full page + 1 new page</text><text x="512" y="222" text-anchor="middle" font-size="11" font-weight="400" fill="var(--text3)">(nothing moved, we append at the end)</text></svg>
+    <figcaption><strong>Figure 4.</strong> On the left, a key that lands in the middle forces a split. On the right, an increasing key is simply appended at the end.</figcaption>
+  </figure>
+  <p>So the question becomes: <strong>where does your GUID land in SQL Server's order?</strong> If it always lands at the end, all is well. If it lands anywhere, every insert risks a split.</p>
+
+  <h2 id="uuid-v7">What this means for UUID v7</h2>
+  <p>A UUID v7 puts its timestamp in the first six bytes of the string, followed by random data (see <a href="/blog/uuid-v7-dotnet-9-guide/">our UUID v7 guide</a>). For .NET or for string sorting that's perfect: the newest identifier is always the biggest. But in SQL Server's order, those six bytes are read <em>last</em>, starting with the timestamp's least significant byte.</p>
+  <figure class="diagram">
+    <svg viewBox="0 0 680 190" role="img" aria-labelledby="f5t f5d"><title id="f5t">Where the bytes of a UUID v7 land in SQL Server's comparison order</title><desc id="f5d">The ten bytes SQL Server reads first are random; the six timestamp bytes are read last, lowest byte first.</desc><text x="20" y="18" text-anchor="start" font-size="11" font-weight="700" fill="var(--text2)">◀ compared first</text><text x="660" y="18" text-anchor="end" font-size="11" font-weight="700" fill="var(--text2)">compared last ▶</text><text x="38" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">0</text><rect x="20" y="48" width="36" height="34" rx="6" fill="#10b981" fill-opacity=".22" stroke="#10b981" stroke-width="1.5"/><text x="38.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">10</text><text x="78" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">1</text><rect x="60" y="48" width="36" height="34" rx="6" fill="#10b981" fill-opacity=".22" stroke="#10b981" stroke-width="1.5"/><text x="78.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">11</text><text x="118" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">2</text><rect x="100" y="48" width="36" height="34" rx="6" fill="#10b981" fill-opacity=".22" stroke="#10b981" stroke-width="1.5"/><text x="118.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">12</text><text x="158" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">3</text><rect x="140" y="48" width="36" height="34" rx="6" fill="#10b981" fill-opacity=".22" stroke="#10b981" stroke-width="1.5"/><text x="158.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">13</text><text x="198" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">4</text><rect x="180" y="48" width="36" height="34" rx="6" fill="#10b981" fill-opacity=".22" stroke="#10b981" stroke-width="1.5"/><text x="198.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">14</text><text x="238" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">5</text><rect x="220" y="48" width="36" height="34" rx="6" fill="#10b981" fill-opacity=".22" stroke="#10b981" stroke-width="1.5"/><text x="238.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">15</text><text x="278" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">6</text><rect x="260" y="48" width="36" height="34" rx="6" fill="#10b981" fill-opacity=".22" stroke="#10b981" stroke-width="1.5"/><text x="278.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">8</text><text x="318" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">7</text><rect x="300" y="48" width="36" height="34" rx="6" fill="#10b981" fill-opacity=".22" stroke="#10b981" stroke-width="1.5"/><text x="318.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">9</text><text x="358" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">8</text><rect x="340" y="48" width="36" height="34" rx="6" fill="#94a3b8" fill-opacity=".22" stroke="#94a3b8" stroke-width="1.5"/><text x="358.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">7</text><text x="398" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">9</text><rect x="380" y="48" width="36" height="34" rx="6" fill="#94a3b8" fill-opacity=".22" stroke="#94a3b8" stroke-width="1.5"/><text x="398.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">6</text><text x="438" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">10</text><rect x="420" y="48" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="438.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">5</text><text x="478" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">11</text><rect x="460" y="48" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="478.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">4</text><text x="518" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">12</text><rect x="500" y="48" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="518.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">3</text><text x="558" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">13</text><rect x="540" y="48" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="558.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">2</text><text x="598" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">14</text><rect x="580" y="48" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="598.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">1</text><text x="638" y="42" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">15</text><rect x="620" y="48" width="36" height="34" rx="6" fill="#8b5cf6" fill-opacity=".22" stroke="#8b5cf6" stroke-width="1.5"/><text x="638.0" y="69.0" text-anchor="middle" font-size="12" font-family="var(--mono)" font-weight="700" fill="var(--text)">0</text><path d="M20 94 L20 100 L416 100 L416 94" fill="none" stroke="#10b981" stroke-width="2"/><text x="218.0" y="118" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text2)">10 random, version and variant bytes</text><text x="218.0" y="134" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">they almost alone decide the position</text><path d="M420 94 L420 100 L656 100 L656 94" fill="none" stroke="#8b5cf6" stroke-width="2"/><text x="538.0" y="118" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text2)">timestamp (48 bits)</text><text x="538.0" y="134" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">read last, lowest byte first</text><text x="340" y="170" text-anchor="middle" font-size="10" font-weight="400" fill="var(--text3)">The number in each box is the byte's position in the string (0 = leftmost).</text></svg>
+    <figcaption><strong>Figure 5.</strong> In SQL Server's comparison order, the first ten positions are taken by random data. The timestamp only breaks ties, which almost never happens.</figcaption>
+  </figure>
+  <p>Two UUID v7 values generated one second apart end up ranked almost at random. Here's what a simulation I ran with the comparison algorithm gives:</p>
+  <div class="stat-grid">
+    <div class="stat-card good"><div class="stat-num">100%</div><div class="stat-label">of UUID v7 pairs stay in creation order for .NET and for the string</div></div>
+    <div class="stat-card bad"><div class="stat-num">50.3%</div><div class="stat-label">for SQL Server: a coin flip</div></div>
+  </div>
+  <p style="font-size:.84rem;color:var(--text3)">Method: 100,000 UUID v7 pairs generated one second apart, compared with SQL Server's algorithm (the byte permutation described above). This is a simulation of the comparison algorithm, not a database benchmark.</p>
+  <p>What do real measurements show? dbi-services inserted 25,000 rows one at a time with each key strategy:</p>
+  <div class="table-scroll">
+  <table class="plain-table">
+    <thead><tr><th>Key strategy</th><th>Index pages</th><th>Average fullness</th><th>Fragmentation</th></tr></thead>
+    <tbody>
+      <tr><td><code>NEWID()</code> (v4, random)</td><td>560</td><td>68.9%</td><td>99.1%</td></tr>
+      <tr><td>UUID v7 (RFC 9562)</td><td>568</td><td>67.9%</td><td>99.1%</td></tr>
+      <tr><td><code>NEWSEQUENTIALID()</code></td><td>391</td><td>98.7%</td><td>0.5%</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p style="font-size:.84rem;color:var(--text3)">Source: <a href="https://www.dbi-services.com/blog/why-uuidv7-does-not-reduce-fragmentation-in-sql-server/" target="_blank" rel="noopener">dbi-services, Why UUIDv7 does not reduce fragmentation in SQL Server</a> (2026). <a href="https://www.sqlserverscience.com/internals/how-sql-server-stores-guid/" target="_blank" rel="noopener">SQL Server Science</a>'s measurements give the same orders of magnitude for <code>NEWID()</code> and <code>NEWSEQUENTIALID()</code>.</p>
+  <p>UUID v7 does no better than a random GUID: same page count, same fragmentation. Only <code>NEWSEQUENTIALID()</code>, whose values grow in SQL Server's own order, fills the pages almost completely.</p>
+  <div class="callout callout-info">
+    <strong>UUID v7 isn't bad per se.</strong> On PostgreSQL, where bytes are compared in the string's order, the gain is measured. These tests use single-row inserts, the case where fragmentation shows most (a bulk load can hide the effect): always verify on your own workload.
+  </div>
+
+  <h2 id="strategies">Which strategy should you pick?</h2>
+  <p>There's no single answer. Here are four strategies, with their advantages and limits.</p>
+  <div class="table-scroll">
+  <table class="plain-table">
+    <thead><tr><th>Strategy</th><th>Advantages</th><th>Limits</th></tr></thead>
+    <tbody>
+      <tr><td><strong>A.</strong> <code>NEWSEQUENTIALID()</code> as a default</td><td>Native, simple, values that grow in SQL Server's order</td><td>Only usable as a column <code>DEFAULT</code> (the identifier isn't known before the insert); guessable values; the sequence can restart from a lower range after a Windows restart</td></tr>
+      <tr><td><strong>B.</strong> EF Core's sequential generator</td><td>Value generated application-side, so known before the insert; designed for SQL Server's order</td><td>EF Core-specific; doesn't apply if you set the <code>Id</code> yourself; validate on your workload</td></tr>
+      <tr><td><strong>C.</strong> GUID outside the clustered index (<code>bigint IDENTITY</code> clustered key)</td><td>Narrow, increasing clustered key; the GUID can be any version</td><td>The nonclustered index on the GUID still receives scattered inserts; extra storage; a lookup by GUID needs one more read</td></tr>
+      <tr><td><strong>D.</strong> Keep random GUIDs</td><td>Nothing to change; harmless on small tables</td><td>≈ 99% fragmentation measured at 25,000 rows; regular maintenance (index rebuilds) needed</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="code-label">Strategy A: NEWSEQUENTIALID() as a default</div>
+  <pre><code>CREATE TABLE dbo.Orders (
+    Id       uniqueidentifier NOT NULL
+             CONSTRAINT DF_Orders_Id DEFAULT NEWSEQUENTIALID(),
+    Customer nvarchar(200)    NOT NULL,
+    CONSTRAINT PK_Orders PRIMARY KEY CLUSTERED (Id)
+);</code></pre>
+
+  <div class="code-label">Strategy B: let EF Core generate the identifier</div>
+  <pre><code>public class Order
+{
+    // Don't initialize Id (neither Guid.NewGuid() nor Guid.CreateVersion7()):
+    // EF Core then generates a sequential GUID suited to SQL Server on insert.
+    public Guid Id { get; set; }
+    public string Customer { get; set; } = string.Empty;
+}</code></pre>
+  <p>EF Core's SQL Server provider uses a client-side sequential GUID generator by default, <code>SequentialGuidValueGenerator</code> (<a href="https://learn.microsoft.com/en-us/dotnet/api/microsoft.entityframeworkcore.valuegeneration.sequentialguidvaluegenerator" target="_blank" rel="noopener">documentation</a>). Assigning <code>Guid.NewGuid()</code> or <code>Guid.CreateVersion7()</code> to the <code>Id</code> yourself bypasses that mechanism.</p>
+
+  <div class="code-label">Strategy C: the GUID stays the public identifier, the clustered key is an integer</div>
+  <pre><code>CREATE TABLE dbo.Orders (
+    Id       bigint IDENTITY(1,1) NOT NULL,
+    PublicId uniqueidentifier     NOT NULL,
+    Customer nvarchar(200)        NOT NULL,
+    CONSTRAINT PK_Orders PRIMARY KEY NONCLUSTERED (PublicId)
+);
+CREATE UNIQUE CLUSTERED INDEX CX_Orders_Id ON dbo.Orders (Id);</code></pre>
+
+  <div class="callout callout-warn">
+    <strong>The flip side.</strong> A strictly increasing key sends every insert to the last page. Under very high concurrency, that page becomes a contention point. SQL Server offers the <code>OPTIMIZE_FOR_SEQUENTIAL_KEY</code> option to ease this, but the right setting has to be measured on your real workload.
+  </div>
+  <p><strong>My recommendation.</strong> For a new SQL Server project: if the GUID must be the clustered key, let EF Core (strategy B) or <code>NEWSEQUENTIALID()</code> (strategy A) generate it. If you want to choose the GUID version freely (v4, v7, a value coming from another system), take it out of the clustered index (strategy C). In every case, don't count on <code>Guid.CreateVersion7()</code> to order a clustered SQL Server index.</p>
+
+  <h2 id="verifier">Check it on your own database</h2>
+  <p>This query, to adapt to your table, measures the state of your indexes' leaf pages:</p>
+  <pre><code>SELECT i.name AS index_name,
+       ips.page_count,
+       ips.avg_fragmentation_in_percent,
+       ips.avg_page_space_used_in_percent
+FROM sys.dm_db_index_physical_stats(DB_ID(), OBJECT_ID(N'dbo.Orders'), NULL, NULL, 'DETAILED') AS ips
+JOIN sys.indexes AS i
+  ON i.object_id = ips.object_id AND i.index_id = ips.index_id
+WHERE ips.index_level = 0;  -- leaf pages</code></pre>
+  <p>Look mostly at <code>avg_page_space_used_in_percent</code>, the pages' average fullness: dbi-services finds it more telling than the fragmentation percentage alone. That column is only populated in <code>SAMPLED</code> and <code>DETAILED</code> modes. In the measurements above, a random index levels off around 68% fullness, versus nearly 99% for a sequential one.</p>
+  <div class="callout callout-pass">
+    <strong>Tip.</strong> To check the order of two specific GUIDs without opening SQL Server, paste them into our tool's Compare tab: it shows the .NET order, the SQL Server order, and the trap if there is one.
+  </div>
+
+  <h2 id="faq">Frequently asked questions</h2>
+  <details class="faq-item"><summary>Why doesn't SQL Server sort GUIDs the way .NET does?</summary><div class="faq-answer">Because the two use different orders. .NET compares fields in display order, whereas SQL Server examines the last six bytes of the in-memory representation first, then works back toward the start.</div></details>
+  <details class="faq-item"><summary>Does Guid.CreateVersion7() reduce fragmentation on SQL Server?</summary><div class="faq-answer">Not reliably for a clustered index: a UUID v7's timestamp sits in the bytes SQL Server reads last. In a 25,000-insert measurement, UUID v7 produced as many pages and as much fragmentation as a random GUID.</div></details>
+  <details class="faq-item"><summary>Is NEWSEQUENTIALID() suitable for a public identifier or a secret?</summary><div class="faq-answer">No. Its values are predictable and it can only be used as a column default. For a token or secret, use a UUID v4 generated by the application.</div></details>
+  <details class="faq-item"><summary>How do I measure the fragmentation of my GUID index?</summary><div class="faq-answer">With the sys.dm_db_index_physical_stats dynamic management function in DETAILED mode, looking at average page fullness (avg_page_space_used_in_percent) as much as the fragmentation percentage.</div></details>
+
+  <h2 id="lexique">Illustrated glossary</h2>
+  <dl class="glossary">
+    <dt>GUID / UUID</dt><dd>A 128-bit (16-byte) identifier written as 32 hexadecimal digits. "GUID" is Microsoft's name, "UUID" the standard's (RFC 9562). See Figure 1.</dd>
+    <dt>Byte</dt><dd>A value from 0 to 255 (8 bits), written with two hexadecimal digits.</dd>
+    <dt>Hexadecimal</dt><dd>Base-16 numbering: 0 to 9, then a to f.</dd>
+    <dt>Little-endian</dt><dd>A way of writing a number in memory starting with its least significant byte: 0x01020304 is written 04 03 02 01. See Figure 2.</dd>
+    <dt>Mixed-endian</dt><dd>Describes a .NET GUID: three groups are reversed, two are not.</dd>
+    <dt><code>uniqueidentifier</code></dt><dd>The SQL Server type that stores a GUID in 16 bytes.</dd>
+    <dt>Clustered index</dt><dd>The index that determines the physical order of a table's rows. There is only one per table.</dd>
+    <dt>Page</dt><dd>An 8 KB block, SQL Server's unit of storage.</dd>
+    <dt>Page split</dt><dd>Cutting a full page in two when a row must be inserted into it. See Figure 4.</dd>
+    <dt>Fragmentation</dt><dd>The state of an index whose pages are half empty and scattered after many splits.</dd>
+    <dt><code>NEWSEQUENTIALID()</code></dt><dd>A SQL Server function that generates increasing GUIDs, usable only as a column's default value.</dd>
+  </dl>
+
+  <a href="https://www.devstoolsbox.dev/tools/csharp-guid-generator/#compare" class="btn-cta">⚖️ Compare your own GUIDs in the free tool</a>
+
+  <div class="references">
+    <h3>References</h3>
+    <ul class="ref-list">
+      <li><a href="https://learn.microsoft.com/en-us/sql/t-sql/data-types/uniqueidentifier-transact-sql" target="_blank" rel="noopener">Microsoft Learn, uniqueidentifier (Transact-SQL)</a>: the type and its comparison order.</li>
+      <li><a href="https://learn.microsoft.com/en-us/sql/connect/ado-net/sql/compare-guid-uniqueidentifier-values" target="_blank" rel="noopener">Microsoft Learn, Comparing GUID and uniqueidentifier values</a>: the difference between <code>Guid</code> and <code>SqlGuid</code>.</li>
+      <li><a href="https://learn.microsoft.com/en-us/sql/t-sql/functions/newsequentialid-transact-sql" target="_blank" rel="noopener">Microsoft Learn, NEWSEQUENTIALID (Transact-SQL)</a>: behavior and limits.</li>
+      <li><a href="https://learn.microsoft.com/en-us/sql/relational-databases/tables/create-primary-keys" target="_blank" rel="noopener">Microsoft Learn, Create primary keys</a>: primary key and clustered index.</li>
+      <li><a href="https://learn.microsoft.com/en-us/dotnet/api/microsoft.entityframeworkcore.valuegeneration.sequentialguidvaluegenerator" target="_blank" rel="noopener">Microsoft Learn, SequentialGuidValueGenerator (EF Core)</a>.</li>
+      <li><a href="https://devblogs.microsoft.com/oldnewthing/20190426-00/?p=102450" target="_blank" rel="noopener">Raymond Chen, How many ways are there to sort GUIDs?</a>: the GUID sort orders.</li>
+      <li><a href="https://www.dbi-services.com/blog/why-uuidv7-does-not-reduce-fragmentation-in-sql-server/" target="_blank" rel="noopener">dbi-services, Why UUIDv7 does not reduce fragmentation in SQL Server</a>: measurements on 25,000 inserts.</li>
+      <li><a href="https://www.sqlserverscience.com/internals/how-sql-server-stores-guid/" target="_blank" rel="noopener">SQL Server Science, How SQL Server Stores a GUID, and Why Random Ones Fragment</a>.</li>
+      <li><a href="https://www.dbi-services.com/blog/azure-sql-database-does-automatic-index-compaction-fix-the-uuidv7-density-problem/" target="_blank" rel="noopener">dbi-services, Azure SQL Database: does automatic index compaction fix the UUIDv7 density problem?</a>: a recent follow-up on the same topic.</li>
+      <li><a href="https://pejmannik.dev/blog/uuid_v7_for_sql_server_indexes_still_a_bad_idea/" target="_blank" rel="noopener">pejmannik.dev, UUID v7 for SQL Server Indexes: Still a Bad Idea</a>: the field report cited in the introduction.</li>
+      <li><a href="https://datatracker.ietf.org/doc/html/rfc9562" target="_blank" rel="noopener">RFC 9562, Universally Unique IDentifiers (2024)</a>: the structure of a UUID v7.</li>
+    </ul>
+  </div>
+
+  <div class="related-tools">
+    <h3>Keep going</h3>
+    <ul>
+      <li><a href="/tools/csharp-guid-generator/">→ C# GUID Generator</a>: generation, validation, sort-order comparator, code analyzer.</li>
+      <li><a href="/blog/uuid-v7-dotnet-9-guide/">→ UUID v7 in .NET 9</a>: migrating from v4, benchmarks and pitfalls.</li>
+      <li><a href="/blog/new-guid-vs-guid-newguid/">→ new Guid() vs Guid.NewGuid()</a>: the most common silent bug in .NET.</li>
+      <li><a href="/blog/csharp-guid-guide/">→ Complete C# GUID Guide</a>: EF Core, ASP.NET Core, SQL Server pitfalls.</li>
+      <li><a href="/blog/uuid-v4-vs-uuid-v7/">→ UUID v4 vs v7</a>: performance comparison.</li>
+    </ul>
+  </div>
+
+</article>
+</main>
+
+<footer class="footer">
+  <p>&copy; 2026 <a href="/">DevToolbox</a> — Free tools for developers.
+  <a href="/blog/">Blog</a> | <a href="/about/">About</a> | <a href="/tools/contact/">Contact</a></p>
+</footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var btn = document.getElementById('themeBtn');
+  var DARK = "\ud83c\udf19 Dark", LIGHT = "\u2600\ufe0f Light";
+  var saved = localStorage.getItem('devtoolbox-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  function apply(dark) { document.body.classList.toggle('dark', dark); btn.textContent = dark ? LIGHT : DARK; }
+  apply(saved === 'dark');
+  btn.addEventListener('click', function () {
+    var dark = !document.body.classList.contains('dark');
+    apply(dark); localStorage.setItem('devtoolbox-theme', dark ? 'dark' : 'light');
+  });
+})();
+
+(function () {
+  'use strict';
+  var L = {"row1": "① Displayed string (RFC order)", "row2": "② Bytes in memory (.NET and SQL Server)", "row3": "③ SQL Server comparison priority", "first": "◀ compared first (most significant)", "last": "compared last (least significant) ▶", "cap": "String byte #{s} (value {v}) → memory slot {j} → rank {i} in SQL Server's comparison (0 = compared first).", "capDefault": "Hover, tap or focus a byte with the keyboard to follow its path. Click to lock it.", "aria": "String byte #{s}, value {v}", "legG": ["Group 1 (bytes 0-3)", "Group 2 (4-5)", "Group 3 (6-7)", "Group 4 (8-9)", "Group 5 (10-15)"], "legV": ["Timestamp (bytes 0-5)", "Version + rand_a (6-7)", "rand_b + variant (8-15)"]};
+  var S_TO_D = [3,2,1,0,5,4,7,6,8,9,10,11,12,13,14,15];
+  var D_TO_P = [10,11,12,13,14,15,8,9,6,7,4,5,0,1,2,3];
+  var CG = ['#8b5cf6','#10b981','#f59e0b','#ef4444','#3b82f6'];
+  var CV = ['#8b5cf6','#94a3b8','#10b981'];
+  function gOf(s){ return s<4?0:s<6?1:s<8?2:s<10?3:4; }
+  function vOf(s){ return s<6?0:s<8?1:2; }
+  function colorOf(s, mode){ return mode==='v7' ? CV[vOf(s)] : CG[gOf(s)]; }
+  var NS = 'http://www.w3.org/2000/svg';
+  var svg = document.getElementById('shuffleSvg');
+  var input = document.getElementById('shuffleInput');
+  var cap = document.getElementById('shuffleCap');
+  var legend = document.getElementById('shuffleLegend');
+  if (!svg || !input) return;
+  var state = { hex: '0102030405060708090a0b0c0d0e0f10', mode: 'groups', lock: null };
+
+  function mk(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function mapGuid(hex) {
+    var S = [], D = [], P = [], i;
+    for (i = 0; i < 16; i++) S.push(hex.substr(i * 2, 2));
+    for (i = 0; i < 16; i++) D.push(S[S_TO_D[i]]);
+    for (i = 0; i < 16; i++) P.push(D[D_TO_P[i]]);
+    var pS = []; for (i = 0; i < 16; i++) pS.push(S_TO_D[D_TO_P[i]]);
+    return { S: S, D: D, P: P, dS: S_TO_D.slice(), pS: pS };
+  }
+  function xs(i) { return 20 + 40 * i; }
+
+  function render() {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var m = mapGuid(state.hex), ys = [44, 154, 264], i, j;
+    var titles = [L.row1, L.row2, L.row3];
+    for (i = 0; i < 3; i++) {
+      var t = mk('text', { x: 20, y: ys[i] - 12, 'font-size': 12, 'font-weight': 700, fill: 'var(--text)' }, svg);
+      t.textContent = titles[i];
+    }
+    function link(x1, y1, x2, y2, s) {
+      mk('path', { d: 'M' + (x1 + 18) + ' ' + (y1 + 34) + ' C' + (x1 + 18) + ' ' + (y1 + 74) + ' ' + (x2 + 18) + ' ' + (y2 - 40) + ' ' + (x2 + 18) + ' ' + y2,
+        fill: 'none', stroke: colorOf(s, state.mode), 'stroke-width': 2, 'stroke-opacity': .7, 'data-s': s, 'class': 'hl' }, svg);
+    }
+    for (j = 0; j < 16; j++) link(xs(m.dS[j]), ys[0], xs(j), ys[1], m.dS[j]);
+    for (i = 0; i < 16; i++) link(xs(D_TO_P[i]), ys[1], xs(i), ys[2], m.pS[i]);
+    function box(x, y, txt, s) {
+      var g = mk('g', { 'data-s': s, 'class': 'hl', tabindex: 0, role: 'img', 'aria-label': L.aria.replace('{s}', s).replace('{v}', txt), style: 'cursor:pointer;outline:none' }, svg);
+      var c = colorOf(s, state.mode);
+      mk('rect', { x: x, y: y, width: 36, height: 34, rx: 6, fill: c, 'fill-opacity': .22, stroke: c, 'stroke-width': 1.5 }, g);
+      var tx = mk('text', { x: x + 18, y: y + 21, 'text-anchor': 'middle', 'font-size': 12, 'font-family': 'var(--mono)', 'font-weight': 700, fill: 'var(--text)' }, g);
+      tx.textContent = txt;
+      g.addEventListener('mouseenter', function () { highlight(s); });
+      g.addEventListener('focus', function () { highlight(s); });
+      g.addEventListener('mouseleave', function () { if (state.lock === null) reset(); else highlight(state.lock); });
+      g.addEventListener('blur', function () { if (state.lock === null) reset(); });
+      g.addEventListener('click', function () { state.lock = (state.lock === s) ? null : s; if (state.lock === null) reset(); else highlight(s); });
+    }
+    for (i = 0; i < 16; i++) box(xs(i), ys[0], m.S[i], i);
+    for (i = 0; i < 16; i++) box(xs(i), ys[1], m.D[i], m.dS[i]);
+    for (i = 0; i < 16; i++) box(xs(i), ys[2], m.P[i], m.pS[i]);
+    var a = mk('text', { x: 20, y: 322, 'font-size': 11, fill: 'var(--text3)' }, svg); a.textContent = L.first;
+    var b = mk('text', { x: 660, y: 322, 'font-size': 11, 'text-anchor': 'end', fill: 'var(--text3)' }, svg); b.textContent = L.last;
+    renderLegend();
+    if (state.lock !== null) highlight(state.lock); else reset();
+  }
+  function renderLegend() {
+    var items = state.mode === 'v7' ? L.legV : L.legG, cols = state.mode === 'v7' ? CV : CG, h = '', k;
+    for (k = 0; k < items.length; k++) h += '<span style="display:inline-flex;align-items:center;gap:5px;margin:0 8px"><span style="width:12px;height:12px;border-radius:3px;background:' + cols[k] + ';display:inline-block"></span>' + items[k] + '</span>';
+    legend.innerHTML = h;
+  }
+  function reset() {
+    var els = svg.querySelectorAll('.hl'), k;
+    for (k = 0; k < els.length; k++) els[k].style.opacity = 1;
+    cap.textContent = L.capDefault;
+  }
+  function highlight(s) {
+    var els = svg.querySelectorAll('.hl'), k, m = mapGuid(state.hex), j = m.dS.indexOf(s), i = m.pS.indexOf(s);
+    for (k = 0; k < els.length; k++) els[k].style.opacity = (Number(els[k].getAttribute('data-s')) === s) ? 1 : .12;
+    cap.textContent = L.cap.replace('{s}', s).replace('{v}', m.S[s]).replace('{j}', j).replace('{i}', i);
+  }
+  function setHex(h) { state.hex = h; state.lock = null; render(); }
+  function cleaned(v) { return v.replace(/[^0-9a-fA-F]/g, '').toLowerCase(); }
+
+  input.addEventListener('input', function () {
+    var h = cleaned(input.value);
+    if (h.length === 32) { input.classList.remove('invalid'); setHex(h); }
+    else input.classList.toggle('invalid', input.value.length > 0);
+  });
+  var chips = document.querySelectorAll('#presetRow .chip[data-guid]'), c;
+  for (c = 0; c < chips.length; c++) (function (btn) {
+    btn.addEventListener('click', function () {
+      var all = document.querySelectorAll('#presetRow .chip'), q;
+      for (q = 0; q < all.length; q++) all[q].classList.remove('active');
+      btn.classList.add('active');
+      input.value = btn.getAttribute('data-guid'); input.classList.remove('invalid');
+      setHex(cleaned(btn.getAttribute('data-guid')));
+    });
+  })(chips[c]);
+  var rnd = document.getElementById('randBtn');
+  if (rnd) rnd.addEventListener('click', function () {
+    var a = new Uint8Array(16); (window.crypto || window.msCrypto).getRandomValues(a);
+    a[6] = (a[6] & 15) | 64; a[8] = (a[8] & 63) | 128;
+    var h = '', q; for (q = 0; q < 16; q++) h += ('0' + a[q].toString(16)).slice(-2);
+    var all = document.querySelectorAll('#presetRow .chip'); for (q = 0; q < all.length; q++) all[q].classList.remove('active');
+    rnd.classList.add('active');
+    input.value = h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+    input.classList.remove('invalid'); setHex(h);
+  });
+  var modes = document.querySelectorAll('#modeRow .chip'), mq;
+  for (mq = 0; mq < modes.length; mq++) (function (btn) {
+    btn.addEventListener('click', function () {
+      var all = document.querySelectorAll('#modeRow .chip'), q;
+      for (q = 0; q < all.length; q++) all[q].classList.remove('active');
+      btn.classList.add('active'); state.mode = btn.getAttribute('data-mode'); render();
+    });
+  })(modes[mq]);
+  input.value = '01020304-0506-0708-090a-0b0c0d0e0f10';
+  render();
+})();
+
+</script>
+</body>
+</html>

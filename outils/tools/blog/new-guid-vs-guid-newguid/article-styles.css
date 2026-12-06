@@ -1,0 +1,192 @@
+/**
+ * article-styles.css — Design system partagé pour tous les articles
+ * du blog DevToolbox (/fr/blog/.../ et /blog/.../).
+ *
+ * Reprend les variables et composants déjà en place sur les pages
+ * outils (header, breadcrumb, callouts, plain-table, ref-list,
+ * related-tools, footer) pour une identité visuelle cohérente sur
+ * tout le site, et ajoute les composants propres à un article long
+ * (article-meta, sommaire, tableau de décision, badges de sévérité,
+ * CTA pleine largeur).
+ */
+
+:root{
+  --bg:#f8fafc;--surface:#ffffff;--surface2:#f1f5f9;
+  --primary:#7c3aed;--primary-hover:#6d28d9;--primary-light:rgba(124,58,237,.08);
+  --text:#0f172a;--text2:#374151;--text3:#64748b;
+  --border:#e2e8f0;--shadow:0 4px 16px rgba(0,0,0,.06);
+  --radius:14px;--code-bg:#1e293b;--code-color:#e2e8f0;
+  --mono:'SF Mono','Menlo','Cascadia Code',monospace;
+  --pass:#10b981;--warn:#f59e0b;--fail:#ef4444;
+  --pass-bg:#d1fae5;--warn-bg:#fef3c7;--fail-bg:#fee2e2;
+}
+body.dark{
+  --bg:#0b0f19;--surface:#151a28;--surface2:#1d2333;
+  --primary:#a78bfa;--primary-hover:#8b5cf6;
+  --text:#f1f5f9;--text2:#cbd5e1;--text3:#94a3b8;
+  --border:#2d3548;--shadow:0 4px 16px rgba(0,0,0,.35);
+  --pass-bg:#064e3b;--warn-bg:#422006;--fail-bg:#450a0a;
+  --code-bg:#0f172a;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--text);line-height:1.75;padding:20px;min-height:100vh;transition:background .3s,color .3s;-webkit-font-smoothing:antialiased}
+.page{max-width:860px;margin:0 auto}
+
+/* ── HEADER (identique aux pages outils) ── */
+.site-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;flex-wrap:wrap;gap:12px}
+.logo{font-weight:800;font-size:1.35rem;color:var(--primary);text-decoration:none;display:flex;align-items:center;gap:8px}
+.logo::before{content:'🛠️'}
+.header-controls{display:flex;gap:8px}
+.pill-group{background:var(--surface);border:1px solid var(--border);border-radius:40px;padding:3px;display:flex;box-shadow:var(--shadow)}
+.pill-btn{padding:6px 14px;border:none;background:transparent;font-weight:600;cursor:pointer;color:var(--text2);border-radius:32px;font-size:.8rem;transition:.18s;font-family:inherit;white-space:nowrap;text-decoration:none}
+.pill-btn.active{background:var(--primary);color:#fff}
+
+/* ── BREADCRUMB ── */
+.breadcrumb{font-size:.8rem;color:var(--text3);margin-bottom:20px}
+.breadcrumb ol{list-style:none;display:flex;flex-wrap:wrap;gap:4px}
+.breadcrumb li{display:flex;align-items:center}
+.breadcrumb li+li::before{content:'/';margin:0 6px;color:var(--text3)}
+.breadcrumb a{color:var(--text2);text-decoration:none}
+.breadcrumb a:hover{color:var(--primary)}
+
+/* ── CARTE ARTICLE ── */
+.article-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:36px;box-shadow:var(--shadow);margin-bottom:24px}
+@media(max-width:600px){.article-card{padding:20px}}
+
+h1{font-size:2rem;font-weight:800;letter-spacing:-.025em;line-height:1.25;margin-bottom:10px}
+.article-card h2{font-size:1.5rem;font-weight:800;margin-top:44px;margin-bottom:14px;letter-spacing:-.015em;scroll-margin-top:24px}
+.article-card h2:first-of-type{margin-top:0}
+.article-card h3{font-size:1.15rem;font-weight:700;margin-top:22px;margin-bottom:8px}
+.article-card p{color:var(--text2);margin-bottom:14px;font-size:.97rem;line-height:1.85}
+.article-card ul,.article-card ol{margin-left:22px;margin-bottom:14px;color:var(--text2)}
+.article-card li{font-size:.97rem;margin-bottom:6px;line-height:1.8}
+.article-card code{background:var(--code-bg);color:var(--code-color);padding:2px 6px;border-radius:4px;font-family:var(--mono);font-size:.87em}
+.article-card a{color:var(--primary)}
+.article-card a:hover{text-decoration:underline}
+.article-card strong{color:var(--text)}
+
+/* ── MÉTA ARTICLE (date, temps de lecture, auteur) ── */
+.article-meta{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:.82rem;color:var(--text3);margin-bottom:24px;padding-bottom:20px;border-bottom:1px solid var(--border)}
+.article-meta a{color:var(--primary);text-decoration:none}
+.article-meta a:hover{text-decoration:underline}
+.article-meta time{color:var(--text3)}
+.article-meta .dot::before{content:'·';margin-right:14px;color:var(--border)}
+
+/* ── SOMMAIRE ── */
+.toc{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:16px 20px;margin-bottom:28px}
+.toc-title{font-size:.78rem;font-weight:800;color:var(--text3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px}
+.toc ol{list-style:decimal;margin-left:18px;margin-bottom:0}
+.toc li{font-size:.86rem;margin-bottom:4px;line-height:1.6}
+.toc a{color:var(--text2);text-decoration:none}
+.toc a:hover{color:var(--primary);text-decoration:underline}
+
+/* ── CODE ── */
+.article-card pre{background:var(--code-bg);color:var(--code-color);padding:18px;border-radius:12px;overflow-x:auto;font-family:var(--mono);font-size:.82rem;line-height:1.65;margin:12px 0}
+.article-card pre code{background:none;padding:0;font-size:1em}
+.code-label{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--text3);margin:18px 0 6px}
+
+/* ── TABLEAU DE DÉCISION ── */
+.dec-table{width:100%;border-collapse:collapse;font-size:.85rem;margin:16px 0;border-radius:10px;overflow:hidden;box-shadow:var(--shadow)}
+.dec-table thead{background:var(--pass);color:#fff}
+.dec-table th{padding:10px 12px;text-align:left;font-weight:700}
+.dec-table td{padding:10px 12px;border-bottom:1px solid var(--border);color:var(--text2);background:var(--surface)}
+.dec-table tr:last-child td{border-bottom:none}
+.dec-table code{background:var(--code-bg);color:var(--code-color);padding:1px 5px;border-radius:3px;font-family:var(--mono);font-size:.85em}
+
+/* ── TABLE GÉNÉRIQUE (réutilisée depuis les pages outils) ── */
+.plain-table{width:100%;border-collapse:collapse;font-size:.88rem;margin:14px 0;border-radius:10px;overflow:hidden}
+.plain-table th{background:var(--surface2);padding:10px 12px;text-align:left;font-weight:700;border-bottom:1px solid var(--border)}
+.plain-table td{padding:10px 12px;border-bottom:1px solid var(--border);color:var(--text2)}
+.plain-table tr:last-child td{border-bottom:none}
+.plain-table code{background:var(--code-bg);color:var(--code-color);padding:1px 5px;border-radius:3px;font-family:var(--mono);font-size:.85em}
+
+/* ── BADGES DE SÉVÉRITÉ ── */
+.sev-badge{display:inline-block;padding:2px 10px;border-radius:12px;font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+.sev-critical{background:var(--fail-bg);color:var(--fail)}
+.sev-high{background:var(--warn-bg);color:#b45309}
+.sev-medium{background:var(--primary-light);color:var(--primary)}
+.sev-low{background:var(--pass-bg);color:#065f46}
+body.dark .sev-high{color:#fbbf24}
+body.dark .sev-low{color:#6ee7b7}
+
+/* ── CALLOUTS ── */
+.callout{padding:14px 18px;border-radius:0 10px 10px 0;margin:18px 0;font-size:.92rem;color:var(--text2);line-height:1.75}
+.callout-info{background:var(--primary-light);border-left:4px solid var(--primary)}
+.callout-pass{background:var(--pass-bg);border-left:4px solid var(--pass)}
+.callout-warn{background:var(--warn-bg);border-left:4px solid var(--warn)}
+.callout-fail{background:var(--fail-bg);border-left:4px solid var(--fail)}
+body.dark .callout-pass{background:#064e3b}
+body.dark .callout-warn{background:#422006}
+body.dark .callout-fail{background:#450a0a}
+.callout strong{color:var(--text)}
+
+/* ── CTA PLEINE LARGEUR ── */
+.btn-cta{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:14px 20px;margin:24px 0;background:var(--primary);color:#fff;border:none;border-radius:40px;font-weight:700;font-size:.95rem;text-decoration:none;cursor:pointer;transition:.18s;box-shadow:var(--shadow)}
+.btn-cta:hover{background:var(--primary-hover);transform:translateY(-1px)}
+
+/* ── BOUTONS GÉNÉRIQUES ── */
+.btn{padding:9px 18px;border-radius:40px;font-weight:600;font-size:.83rem;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;transition:all .18s;display:inline-flex;align-items:center;gap:6px;font-family:inherit;white-space:nowrap;text-decoration:none}
+.btn:hover{background:var(--surface2);transform:translateY(-1px)}
+.btn-primary{background:var(--primary);color:#fff;border-color:var(--primary)}
+.btn-primary:hover{background:var(--primary-hover)}
+.btn-sm{padding:6px 14px;font-size:.78rem}
+
+/* ── FAQ (réutilisable si un article en a une) ── */
+.faq-item{border-top:1px solid var(--border)}
+.faq-item:last-child{border-bottom:1px solid var(--border)}
+.faq-item summary{list-style:none;padding:12px 0;cursor:pointer;font-weight:600;color:var(--text);font-size:.92rem;display:flex;justify-content:space-between;align-items:center}
+.faq-item summary::-webkit-details-marker{display:none}
+.faq-item summary::after{content:'＋';font-size:.85rem;color:var(--text3);transition:transform .2s;flex-shrink:0;margin-left:14px}
+.faq-item[open] summary::after{transform:rotate(45deg)}
+.faq-item[open] summary{color:var(--primary)}
+.faq-answer{padding:0 0 12px;color:var(--text2);font-size:.9rem;line-height:1.8}
+
+/* ── RÉFÉRENCES ── */
+.references{margin-top:28px;padding-top:18px;border-top:1px solid var(--border)}
+.references h3{font-size:.82rem;font-weight:800;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px}
+.ref-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}
+.ref-list li{font-size:.84rem;color:var(--text3);display:flex;gap:7px}
+.ref-list li::before{content:'→';color:var(--primary);flex-shrink:0}
+.ref-list a{color:var(--primary)}
+
+/* ── OUTILS / ARTICLES ASSOCIÉS ── */
+.related-tools{background:var(--primary-light);border:1px solid rgba(124,58,237,.2);border-radius:10px;padding:18px 20px;margin-top:24px}
+.related-tools h3{font-size:.82rem;font-weight:800;color:var(--primary);text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px}
+.related-tools ul{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}
+.related-tools li a{font-size:.88rem;color:var(--text2)}
+.related-tools li a:hover{color:var(--primary)}
+
+/* ── DÉMO INTERACTIVE (comparaison côte à côte) ── */
+.demo-wrap{margin:18px 0}
+.demo-toggle{margin-bottom:14px}
+.demo-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.demo-col{border-radius:10px;overflow:hidden;border:1.5px solid var(--border)}
+.demo-col-bad{border-color:var(--fail)}
+.demo-col-good{border-color:var(--pass)}
+.demo-col-header{padding:10px 14px;font-weight:800;font-size:.82rem;display:flex;align-items:center;gap:6px}
+.demo-col-bad .demo-col-header{background:var(--fail-bg);color:var(--fail)}
+.demo-col-good .demo-col-header{background:var(--pass-bg);color:#065f46}
+body.dark .demo-col-good .demo-col-header{color:#6ee7b7}
+.demo-col-body{padding:12px 14px;background:var(--surface)}
+.demo-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--border);font-family:var(--mono);font-size:.78rem}
+.demo-row:last-child{border-bottom:none}
+.demo-row-label{color:var(--text3);flex-shrink:0}
+.demo-row-val{word-break:break-all;text-align:right}
+.demo-col-bad .demo-row-val{color:var(--fail)}
+.demo-col-good .demo-row-val{color:#065f46}
+body.dark .demo-col-good .demo-row-val{color:#6ee7b7}
+@media(max-width:600px){.demo-grid{grid-template-columns:1fr}}
+
+/* ── FOOTER ── */
+.footer{text-align:center;padding:20px;border-top:1px solid var(--border);margin-top:24px;color:var(--text3);font-size:.8rem}
+.footer a{color:var(--primary);text-decoration:none}
+
+.toast{position:fixed;bottom:24px;right:24px;background:var(--text);color:var(--bg);padding:9px 20px;border-radius:40px;font-size:.84rem;font-weight:600;opacity:0;pointer-events:none;transition:opacity .3s;box-shadow:0 8px 24px rgba(0,0,0,.2);z-index:1000}
+.toast.show{opacity:1}
+
+@media(max-width:600px){
+  body{padding:12px}
+  h1{font-size:1.6rem}
+  .article-card h2{font-size:1.25rem;margin-top:32px}
+}
