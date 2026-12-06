@@ -23,7 +23,7 @@
 
   const ALLOWED = ["runMatchAll", "runTest", "runReplace", "runSplit"];
   const DEFAULT_TIMEOUT_MS = 1500;
-  const DEFAULT_WORKER_URL = "../engine/executor-worker.js";
+  const DEFAULT_WORKER_URL = "./engine/executor-worker.js";
 
   /**
    * @param {{ workerUrl?: string, timeoutMs?: number, createWorker?: Function }} [options]
