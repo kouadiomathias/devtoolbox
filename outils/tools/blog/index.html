@@ -1,1 +1,391 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DevToolbox Blog | CSS Tips, UI & Developer Tutorials</title>
+    <meta name="description" content="DevToolbox blog: tutorials and tips for frontend developers. CSS, glassmorphism, keyframe animations, accessibility and more. Explore our articles and free tools.">
+    <meta name="keywords" content="css blog, glassmorphism tutorial, web development blog, css tips, neumorphism, keyframe animation, web accessibility, developer tools">
+    <meta name="robots" content="index, follow">
+    <meta name="author" content="DevToolbox">
+    <link rel="canonical" href="https://www.devstoolsbox.dev/tools/blog/">
+    <link rel="alternate" hreflang="en" href="https://www.devstoolsbox.dev/tools/blog/">
+    <link rel="alternate" hreflang="fr" href="https://www.devstoolsbox.dev/fr/blog/">
+    <link rel="alternate" hreflang="x-default" href="https://www.devstoolsbox.dev/tools/blog/">
 
+    <meta property="og:title" content="DevToolbox Blog | CSS Tips & Tutorials">
+    <meta property="og:description" content="Learn to create modern interfaces with our generators and articles. Glassmorphism, neumorphism, CSS animations and accessibility.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://www.devstoolsbox.dev/tools/blog/">
+    <meta property="og:site_name" content="DevToolbox">
+
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="DevToolbox Blog">
+    <meta name="twitter:description" content="Tutorials and tips on CSS, glassmorphism, keyframe animations and more.">
+
+    <script type="application/ld+json">
+        {
+            "@context": "https://schema.org",
+            "@type": "WebSite",
+            "name": "DevToolbox",
+            "url": "https://www.devstoolsbox.dev/"
+        }
+    </script>
+    <script type="application/ld+json">
+        {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+                { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.devstoolsbox.dev/" },
+                { "@type": "ListItem", "position": 2, "name": "Blog", "item": "https://www.devstoolsbox.dev/tools/blog/" }
+            ]
+        }
+    </script>
+
+    <style>
+        :root {
+            --bg: #f8fafc;
+            --surface: #ffffff;
+            --surface2: #f1f5f9;
+            --primary: #7c3aed;
+            --primary-hover: #6d28d9;
+            --primary-light: rgba(124,58,237,0.1);
+            --text: #0f172a;
+            --text2: #374151;
+            --text3: #64748b;
+            --border: #e2e8f0;
+            --shadow: 0 4px 16px rgba(0,0,0,0.06);
+            --radius: 16px;
+            --transition: 0.2s ease;
+            /* category colors */
+            --cat-css: #10b981;
+            --cat-css-bg: #d1fae5;
+            --cat-tools: #f59e0b;
+            --cat-tools-bg: #fef3c7;
+            --cat-design: #8b5cf6;
+            --cat-design-bg: #ede9fe;
+            --cat-accessibility: #3b82f6;
+            --cat-accessibility-bg: #dbeafe;
+            --cat-sql: #0ea5e9;
+            --cat-sql-bg: #e0f2fe;
+            --cat-dotnet: #6366f1;
+            --cat-dotnet-bg: #e0e7ff;
+        }
+        body.dark {
+            --bg: #0b0f19;
+            --surface: #151a28;
+            --surface2: #1d2333;
+            --primary: #a78bfa;
+            --primary-hover: #8b5cf6;
+            --text: #f1f5f9;
+            --text2: #cbd5e1;
+            --text3: #94a3b8;
+            --border: #2d3548;
+            --shadow: 0 4px 16px rgba(0,0,0,0.35);
+            --cat-css-bg: #064e3b;
+            --cat-tools-bg: #422006;
+            --cat-design-bg: #2e1065;
+            --cat-accessibility-bg: #1e3a5f;
+            --cat-sql-bg: #0c4a6e;
+            --cat-dotnet-bg: #312e81;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg); color: var(--text);
+            line-height:1.6; padding:20px; min-height:100vh;
+            transition: background 0.3s, color 0.3s;
+        }
+        .container { max-width:1200px; margin:0 auto; }
+
+        /* Header */
+        .header { display:flex; justify-content:space-between; align-items:center; margin-bottom:32px; flex-wrap:wrap; gap:12px; }
+        .logo { font-weight:800; font-size:1.4rem; color:var(--primary); text-decoration:none; display:flex; align-items:center; gap:8px; }
+        .logo::before { content:'🛠️'; }
+        .header-right { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+        .theme-toggle, .lang-switch { background:var(--surface); border:1px solid var(--border); border-radius:40px; padding:3px; box-shadow:var(--shadow); display:flex; }
+        .lang-btn, .theme-btn { padding:7px 14px; border:none; background:transparent; font-weight:600; cursor:pointer; color:var(--text2); border-radius:32px; text-decoration:none; font-size:0.82rem; transition:var(--transition); white-space:nowrap; }
+        .lang-btn.active, .theme-btn.active { background:var(--primary); color:#fff; }
+
+        /* Hero */
+        .hero { text-align:center; margin-bottom:40px; }
+        .hero h1 { font-size:2.2rem; font-weight:800; letter-spacing:-0.03em; margin-bottom:12px; }
+        .hero p { color:var(--text3); font-size:1.05rem; max-width:600px; margin:0 auto; }
+
+        /* Search & filters */
+        .search-bar { display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap; align-items:center; }
+        .search-input { flex:1; min-width:250px; padding:10px 16px; border:1.5px solid var(--border); border-radius:40px; background:var(--surface); color:var(--text); font-family:inherit; font-size:0.9rem; outline:none; transition:border 0.2s; }
+        .search-input:focus { border-color:var(--primary); box-shadow:0 0 0 3px var(--primary-light); }
+        .filter-tags { display:flex; gap:8px; flex-wrap:wrap; }
+        .filter-tag { padding:5px 14px; border-radius:20px; border:1px solid var(--border); background:var(--surface2); font-size:0.8rem; font-weight:600; color:var(--text2); cursor:pointer; transition:var(--transition); }
+        .filter-tag.active { background:var(--primary); color:#fff; border-color:var(--primary); }
+        .filter-tag:hover:not(.active) { border-color:var(--primary); color:var(--primary); background:var(--primary-light); }
+
+        /* Categories & posts */
+        .category { margin-bottom:32px; }
+        .category-header { display:flex; align-items:center; gap:12px; margin-bottom:16px; }
+        .category-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+        .category-title { font-size:1.3rem; font-weight:700; letter-spacing:-0.02em; }
+        .posts-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(300px,1fr)); gap:16px; }
+        .post-card {
+            background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
+            padding:20px; transition: transform 0.2s, box-shadow 0.2s; display:flex; flex-direction:column;
+            text-decoration:none; color:var(--text);
+        }
+        .post-card:hover { transform:translateY(-4px); box-shadow:0 12px 32px rgba(0,0,0,0.1); }
+        .post-card .post-tag { font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--primary); margin-bottom:8px; }
+        .post-card h2 { font-size:1.2rem; font-weight:700; margin-bottom:8px; line-height:1.4; }
+        .post-card p { font-size:0.85rem; color:var(--text3); flex:1; }
+        .post-card .read-more { margin-top:12px; font-weight:600; color:var(--primary); font-size:0.85rem; display:flex; align-items:center; gap:4px; }
+
+        .empty-state { text-align:center; padding:40px 20px; color:var(--text3); font-size:0.9rem; }
+
+        .footer { text-align:center; margin-top:60px; padding:20px; color:var(--text3); border-top:1px solid var(--border); font-size:0.8rem; }
+        .footer a { color:var(--primary); text-decoration:none; }
+
+        @media(max-width:600px) { body { padding:12px; } .hero h1 { font-size:1.6rem; } }
+    </style>
+</head>
+<body>
+<div class="container">
+    <!-- Header -->
+    <header class="header">
+        <a href="/" class="logo">DevToolbox</a>
+        <div class="header-right">
+            <div class="theme-toggle">
+                <button class="theme-btn active" data-theme="light">☀️ Light</button>
+                <button class="theme-btn" data-theme="dark">🌙 Dark</button>
+            </div>
+            <div class="lang-switch">
+                <a href="/blog/" class="lang-btn active">EN</a>
+                <a href="/fr/blog/" class="lang-btn">FR</a>
+            </div>
+        </div>
+    </header>
+
+    <!-- Hero -->
+    <div class="hero">
+        <h1>DevToolbox Blog</h1>
+        <p>CSS tutorials, frontend developer tips, accessibility guides, and walkthroughs of our generators. Learn to create modern interfaces step by step.</p>
+    </div>
+
+    <!-- Search & filters -->
+    <div class="search-bar">
+        <input type="text" class="search-input" id="searchInput" placeholder="🔍 Search articles (glassmorphism, JSON, accessibility…)" autocomplete="off">
+        <div class="filter-tags" id="filterTags">
+            <span class="filter-tag active" data-tag="all">All</span>
+        </div>
+    </div>
+
+    <!-- Categories container -->
+    <div id="categoriesContainer"></div>
+
+    <footer class="footer">
+        <p>© 2025 <a href="/">DevToolbox</a> — Free tools for developers and designers. <a href="/blog/">Blog</a> | <a href="/contact/">Contact</a></p>
+    </footer>
+</div>
+
+<script>
+    // ═════════════════════════════════════════════
+    // Blog posts organized by category (data-driven)
+    // ═════════════════════════════════════════════
+    const blogCategories = [
+        {
+            id: 'css',
+            label: 'CSS',
+            color: '#10b981',
+            bg: '#d1fae5',
+            articles: [
+                {
+                    title: 'Glassmorphism in CSS: The Complete Guide with Examples',
+                    desc: 'Discover how to achieve a frosted glass effect with backdrop-filter, best practices for accessibility, and our generators to save time.',
+                    tags: ['glassmorphism', 'backdrop-filter', 'accessibility'],
+                    url: '/tools/blog/glassmorphism-css-complete-guide/',
+                    featured: true
+                },
+                {
+                    title: 'Create Stunning CSS Backgrounds Without Images: Complete Guide to DevToolbox\'s Generator',
+                    desc: 'Master complex gradients, mesh gradients, pure CSS patterns, and noise textures. Layer two independent backgrounds, export to Tailwind, and share your creations via URL.',
+                    tags: ['gradients', 'mesh', 'patterns', 'Tailwind'],
+                    url: '/tools/blog/css-background-generator-guide/'
+                }
+            ]
+        },
+        {
+            id: 'tools',
+            label: 'Tools & Data',
+            color: '#f59e0b',
+            bg: '#fef3c7',
+            articles: [
+                {
+                    title: 'How to Convert a JSON File to CSV (and Vice‑Versa) Easily: Complete Guide with Examples',
+                    desc: 'Learn how to convert JSON files to CSV and back with ease. Flattening objects, custom paths, UTF‑8 BOM for Excel, null handling. Step‑by‑step tutorial.',
+                    tags: ['JSON', 'CSV', 'converter', 'Excel'],
+                    url: '/tools/blog/json-csv-converter-guide/'
+                }
+            ]
+        },
+        {
+            id: 'design',
+            label: 'Design UI',
+            color: '#8b5cf6',
+            bg: '#ede9fe',
+            articles: [
+                {
+                    title: 'Create Complex CSS Shapes Effortlessly: The Complete Guide to DevToolbox\'s Generator',
+                    desc: 'Learn how to use our free tool to generate clip‑paths, organic blobs, and custom border‑radius. Visual editor, React export, and more.',
+                    tags: ['clip-path', 'blob', 'border-radius', 'React'],
+                    url: '/tools/blog/css-shape-generator-guide/'
+                }
+            ]
+        },
+        {
+            id: 'accessibility',
+            label: 'Accessibility',
+            color: '#3b82f6',
+            bg: '#dbeafe',
+            articles: [
+                {
+                    title: 'Master Modern CSS Visual Effects: Glassmorphism, Neumorphism, Animations, and Accessibility with DevToolbox\'s Tool',
+                    desc: 'Discover our all‑in‑one generator for creating glass cards, Soft UI buttons, keyframe animations, and custom easing curves. Built‑in contrast checker and color blindness simulator.',
+                    tags: ['glassmorphism', 'neumorphism', 'keyframes', 'contrast'],
+                    url: '/tools/blog/visual-effects-generator-guide/'
+                }
+            ]
+        },
+        {
+            id: 'backgrounds',
+            label: 'Backgrounds',
+            color: '#10b981',
+            bg: '#d1fae5',
+            articles: [
+                {
+                    title: 'Stunning Backgrounds Without Images: Mesh Gradients and CSS Patterns',
+                    desc: 'Combine mesh gradients and pattern overlays for dynamic, lightweight, and easily customizable backgrounds.',
+                    tags: ['mesh gradients', 'CSS patterns', 'backgrounds'],
+                    url: '/tools/blog/stunning-css-backgrounds/'
+                }
+            ]
+        },
+        /* ─────────── NEW: SQL ─────────── */
+        {
+            id: 'sql',
+            label: 'SQL',
+            color: '#0ea5e9',
+            bg: '#e0f2fe',
+            articles: [
+                {
+                    title: 'SQL Server GUID Sort Order: Understanding and Mastering NEWSEQUENTIALID',
+                    desc: 'Discover why GUID sorting in SQL Server can surprise you, how NEWSEQUENTIALID works, and best practices for using uniqueidentifier as a primary key.',
+                    tags: ['SQL Server', 'GUID', 'NEWSEQUENTIALID', 'database'],
+                    url: '/tools/blog/sql-server-guid-sort-order/'
+                }
+            ]
+        },
+        /* ─────────── NEW: .NET ─────────── */
+        {
+            id: 'dotnet',
+            label: '.NET',
+            color: '#6366f1',
+            bg: '#e0e7ff',
+            articles: [
+                {
+                    title: 'new Guid() vs Guid.NewGuid() in C#: What\'s the Difference?',
+                    desc: 'Understand the difference between new Guid() (empty GUID) and Guid.NewGuid() (random GUID) and when to use each in your .NET applications.',
+                    tags: ['C#', 'GUID', 'dotnet', '.NET'],
+                    url: '/tools/blog/new-guid-vs-guid-newguid/'
+                },
+                {
+                    title: 'UUID v7 in .NET 9: Complete Guide and Best Practices',
+                    desc: 'Discover native UUID v7 support in .NET 9: sortability, performance, and use cases for your databases. Step-by-step guide with code examples.',
+                    tags: ['UUID v7', '.NET 9', 'C#', 'database'],
+                    url: '/tools/blog/uuid-v7-dotnet-9-guide/'
+                }
+            ]
+        }
+    ];
+
+    // Theme toggle
+    const themeBtns = document.querySelectorAll('.theme-btn');
+    themeBtns.forEach(b => b.addEventListener('click', () => {
+        const t = b.dataset.theme;
+        document.documentElement.dataset.theme = t;
+        document.body.classList.toggle('dark', t === 'dark');
+        themeBtns.forEach(x => x.classList.toggle('active', x.dataset.theme === t));
+        localStorage.setItem('devtoolbox-theme', t);
+    }));
+    const saved = localStorage.getItem('devtoolbox-theme') || 'light';
+    document.documentElement.dataset.theme = saved;
+    document.body.classList.toggle('dark', saved === 'dark');
+    document.querySelector(`.theme-btn[data-theme="${saved}"]`)?.classList.add('active');
+
+    // Build filter tags from all article tags
+    const allTags = new Set();
+    blogCategories.forEach(cat => cat.articles.forEach(art => art.tags.forEach(t => allTags.add(t))));
+    const filterContainer = document.getElementById('filterTags');
+    allTags.forEach(tag => {
+        const span = document.createElement('span');
+        span.className = 'filter-tag';
+        span.textContent = tag;
+        span.dataset.tag = tag;
+        span.addEventListener('click', () => {
+            document.querySelectorAll('.filter-tag').forEach(t => t.classList.remove('active'));
+            span.classList.add('active');
+            renderPosts(tag);
+        });
+        filterContainer.appendChild(span);
+    });
+
+    document.querySelector('.filter-tag[data-tag="all"]').addEventListener('click', () => {
+        document.querySelectorAll('.filter-tag').forEach(t => t.classList.remove('active'));
+        document.querySelector('.filter-tag[data-tag="all"]').classList.add('active');
+        renderPosts(null);
+    });
+
+    // Search handler
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+        const query = e.target.value.toLowerCase();
+        renderPosts(null, query);
+    });
+
+    function renderPosts(filterTag = null, query = '') {
+        const container = document.getElementById('categoriesContainer');
+        let html = '';
+        let foundAny = false;
+
+        blogCategories.forEach(cat => {
+            let postsHtml = '';
+            cat.articles.forEach(art => {
+                const matchesTag = !filterTag || art.tags.includes(filterTag);
+                const matchesQuery = !query || art.title.toLowerCase().includes(query) || art.desc.toLowerCase().includes(query) || art.tags.some(t => t.toLowerCase().includes(query));
+                if (matchesTag && matchesQuery) {
+                    foundAny = true;
+                    postsHtml += `
+                        <a href="${art.url}" class="post-card">
+                            <span class="post-tag">${cat.label.toUpperCase()}</span>
+                            <h2>${art.title}</h2>
+                            <p>${art.desc}</p>
+                            <span class="read-more">Read article →</span>
+                        </a>`;
+                }
+            });
+            if (postsHtml) {
+                html += `
+                <div class="category">
+                    <div class="category-header">
+                        <div class="category-dot" style="background:${cat.color}"></div>
+                        <h2 class="category-title">${cat.label}</h2>
+                    </div>
+                    <div class="posts-grid">${postsHtml}</div>
+                </div>`;
+            }
+        });
+
+        container.innerHTML = foundAny ? html : `<div class="empty-state">No articles found for "${query || filterTag}".</div>`;
+    }
+
+    // Initial render (all articles)
+    renderPosts();
+</script>
+</body>
+</html>
