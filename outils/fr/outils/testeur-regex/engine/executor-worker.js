@@ -3,7 +3,7 @@
  * Chargé par ui/safe-runner.js via  new Worker("engine/executor-worker.js")  (outil servi en http/https).
  * Un Worker neuf par requête : si un motif catastrophique dépasse le délai, seul ce Worker est tué.
  */
-importScripts("executor.js"); // chemin relatif à CE fichier
+importScripts("executor-worker.js"); // chemin relatif à CE fichier
 
 var ALLOWED = { runMatchAll: true, runTest: true, runReplace: true, runSplit: true };
 
