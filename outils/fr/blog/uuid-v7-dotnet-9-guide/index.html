@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UUID v7 en .NET 9 : guide complet de migration depuis v4</title>
+<meta name="description" content="Guide complet sur Guid.CreateVersion7() en .NET 9 : structure, migration depuis v4, benchmarks réels et le piège SQL Server que peu d'articles mentionnent.">
+<meta name="keywords" content="uuid v7 .net 9, guid.createversion7, migration guid.newguid vers uuid v7, uuid v7 sql server, uuid v7 postgresql, rfc 9562 .net">
+<meta name="robots" content="index, follow">
+<meta name="author" content="Mathias Kouadio">
+<link rel="canonical" href="https://www.devstoolsbox.dev/fr/blog/uuid-v7-dotnet-9-guide/">
+<link rel="alternate" hreflang="fr" href="https://www.devstoolsbox.dev/fr/blog/uuid-v7-dotnet-9-guide/">
+<link rel="alternate" hreflang="en" href="https://www.devstoolsbox.dev/tools/blog/uuid-v7-dotnet-9-guide/">
+<link rel="alternate" hreflang="x-default" href="https://www.devstoolsbox.dev/tools/blog/uuid-v7-dotnet-9-guide/">
+<link rel="stylesheet" href="article-styles.css">
+
+<meta property="og:title" content="UUID v7 en .NET 9 : guide complet de migration depuis v4">
+<meta property="og:description" content="Structure, migration, benchmarks réels et le piège SQL Server que peu d'articles sur UUID v7 mentionnent.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://www.devstoolsbox.dev/fr/blog/uuid-v7-dotnet-9-guide/">
+<meta property="og:site_name" content="DevToolbox">
+<meta property="og:image" content="https://www.devstoolsbox.dev/og/uuid-v7-dotnet-9-guide-cover.png">
+<meta property="article:published_time" content="2026-10-05">
+<meta property="article:modified_time" content="2026-10-05">
+<meta property="article:author" content="Mathias Kouadio">
+
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="UUID v7 en .NET 9 : guide complet de migration depuis v4">
+<meta name="twitter:description" content="Ce que UUID v7 change vraiment, comment migrer sans risque, et pourquoi ça ne résout pas tout sur SQL Server.">
+<meta name="twitter:image" content="https://www.devstoolsbox.dev/og/uuid-v7-dotnet-9-guide-cover.png">
+
+<script type="application/ld+json">
+{
+  "@context":"https://schema.org",
+  "@type":"TechArticle",
+  "headline":"UUID v7 en .NET 9 : guide complet de migration depuis v4",
+  "description":"Guide complet sur Guid.CreateVersion7() en .NET 9 : avantages, cas d'usage, migration depuis Guid.NewGuid(), benchmarks et pièges à éviter.",
+  "image":"https://www.devstoolsbox.dev/og/uuid-v7-dotnet-9-guide-cover.png",
+  "datePublished":"2026-10-05",
+  "dateModified":"2026-10-05",
+  "inLanguage":"fr",
+  "author":{"@type":"Person","name":"Mathias Kouadio","url":"https://www.devstoolsbox.dev/fr/a-propos/"},
+  "publisher":{
+    "@type":"Organization",
+    "name":"DevToolbox",
+    "url":"https://www.devstoolsbox.dev/",
+    "logo":{"@type":"ImageObject","url":"https://www.devstoolsbox.dev/logo.svg"}
+  },
+  "mainEntityOfPage":{"@type":"WebPage","@id":"https://www.devstoolsbox.dev/fr/blog/uuid-v7-dotnet-9-guide/"}
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context":"https://schema.org",
+  "@type":"BreadcrumbList",
+  "itemListElement":[
+    {"@type":"ListItem","position":1,"name":"Accueil","item":"https://www.devstoolsbox.dev/"},
+    {"@type":"ListItem","position":2,"name":"Blog","item":"https://www.devstoolsbox.dev/fr/blog/"},
+    {"@type":"ListItem","position":3,"name":"UUID v7 en .NET 9","item":"https://www.devstoolsbox.dev/fr/blog/uuid-v7-dotnet-9-guide/"}
+  ]
+}
+</script>
+</head>
+<body>
+<div class="page">
+
+<header class="site-header">
+  <a href="/" class="logo">DevToolbox</a>
+  <div class="header-controls">
+    <div class="pill-group">
+      <button class="pill-btn" id="themeBtn" onclick="document.body.classList.toggle('dark'); this.textContent = document.body.classList.contains('dark') ? '☀️ Clair' : '🌙 Sombre'; localStorage.setItem('devtoolbox-theme', document.body.classList.contains('dark') ? 'dark' : 'light');">🌙 Sombre</button>
+    </div>
+    <div class="pill-group">
+      <a href="/tools/blog/uuid-v7-dotnet-9-guide/" class="pill-btn">EN</a>
+      <a href="/fr/blog/uuid-v7-dotnet-9-guide/" class="pill-btn active">FR</a>
+    </div>
+  </div>
+</header>
+
+<nav class="breadcrumb" aria-label="Fil d'Ariane">
+  <ol>
+    <li><a href="/">Accueil</a></li>
+    <li><a href="/fr/blog/">Blog</a></li>
+    <li aria-current="page">UUID v7 en .NET 9</li>
+  </ol>
+</nav>
+
+<main>
+<article class="article-card">
+  <h1>UUID v7 en .NET 9 le guide complet</h1>
+
+  <div class="article-meta">
+    <span>Par <a href="/fr/a-propos/">Mathias Kouadio</a></span>
+    <span class="dot"></span>
+    <time datetime="2026-10-05">5 octobre 2026</time>
+    <span class="dot"></span>
+    <span>11 min de lecture</span>
+  </div>
+
+  <nav class="toc" aria-label="Sommaire">
+    <div class="toc-title">Sommaire</div>
+    <ol>
+      <li><a href="#pourquoi-v4-pose-probleme">Pourquoi UUID v4 pose problème</a></li>
+      <li><a href="#comment-v7-resout-ca">Comment UUID v7 résout ça</a></li>
+      <li><a href="#utiliser-createversion7">Utiliser Guid.CreateVersion7() en .NET 9</a></li>
+      <li><a href="#migration">Migration depuis Guid.NewGuid()</a></li>
+      <li><a href="#benchmarks">Benchmarks réels</a></li>
+      <li><a href="#piege-securite">Piège 1 : ne jamais utiliser v7 pour la sécurité</a></li>
+      <li><a href="#piege-migration-bdd">Piège 2 : migration en base existante</a></li>
+      <li><a href="#piege-newsequentialid">Piège 3 : NEWSEQUENTIALID, v7 et SQL Server</a></li>
+      <li><a href="#quand-ne-pas-utiliser">Quand NE PAS utiliser v7</a></li>
+      <li><a href="#conclusion">Conclusion</a></li>
+    </ol>
+  </nav>
+
+  <p>UUID v7 est la première évolution de fond du standard UUID depuis plus de vingt ans. La RFC 9562, qui l'officialise, date de mai 2024, et .NET 9 en a ajouté le support natif quelques mois plus tard avec <code>Guid.CreateVersion7()</code>. Le principe tient en une phrase : au lieu d'un identifiant entièrement aléatoire, on place un horodatage dans les premiers bits, de sorte que les valeurs générées restent globalement croissantes dans le temps.</p>
+  <p>Sur le papier, cela règle un problème bien connu : la fragmentation d'index qu'entraîne un UUID v4 utilisé comme clé primaire. Dans la pratique, la réalité est plus nuancée, et c'est précisément ce que la plupart des articles passent sous silence. Ce guide détaille la structure d'un UUID v7, son utilisation dans un projet .NET 9, la façon de migrer sans rien casser, ce que montrent de vrais benchmarks (PostgreSQL et SQL Server ne racontent pas la même histoire) et les pièges qu'on rencontre le plus souvent en revue de code.</p>
+
+  <h2 id="pourquoi-v4-pose-probleme">Pourquoi UUID v4 pose problème</h2>
+  <p>Un GUID v4, celui que produit <code>Guid.NewGuid()</code>, contient 122 bits purement aléatoires. C'est excellent pour l'unicité, beaucoup moins pour l'organisation physique d'un index. La plupart des moteurs stockent leurs index sous forme d'arbres B (B-tree), triés selon la valeur de la clé. Quand cette clé est aléatoire, chaque insertion tombe à un endroit imprévisible de l'arbre au lieu de s'ajouter à la fin. Les pages se scindent (<em>page splits</em>), la fragmentation augmente, et le moteur effectue plus d'accès disque pour le même volume de données.</p>
+
+  <div class="demo-wrap">
+    <svg viewBox="0 0 640 160" width="100%" style="max-width:520px;display:block;margin:0 auto" role="img" aria-label="Comparaison d'un index B-tree fragmenté (UUID v4) et compact (clé séquentielle)">
+      <text x="140" y="18" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">UUID v4 : insertions aléatoires</text>
+      <g stroke="var(--border)" fill="var(--surface2)">
+        <rect x="20" y="30" width="36" height="24" rx="4"/><rect x="64" y="30" width="36" height="24" rx="4"/><rect x="108" y="30" width="36" height="24" rx="4"/><rect x="152" y="30" width="36" height="24" rx="4"/><rect x="196" y="30" width="36" height="24" rx="4"/>
+      </g>
+      <g stroke="var(--fail)" stroke-width="2" fill="var(--fail-bg)">
+        <rect x="20" y="62" width="15" height="18" rx="2"/><rect x="108" y="62" width="15" height="18" rx="2"/><rect x="152" y="62" width="8" height="18" rx="2"/><rect x="196" y="62" width="20" height="18" rx="2"/><rect x="64" y="62" width="10" height="18" rx="2"/>
+      </g>
+      <text x="140" y="100" text-anchor="middle" font-size="10" fill="var(--fail)">pages à moitié vides, éclatements fréquents</text>
+
+      <text x="500" y="18" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">Clé séquentielle : ajout en fin d'index</text>
+      <g stroke="var(--border)" fill="var(--surface2)">
+        <rect x="380" y="30" width="36" height="24" rx="4"/><rect x="424" y="30" width="36" height="24" rx="4"/><rect x="468" y="30" width="36" height="24" rx="4"/><rect x="512" y="30" width="36" height="24" rx="4"/><rect x="556" y="30" width="36" height="24" rx="4"/>
+      </g>
+      <g stroke="var(--pass)" stroke-width="2" fill="var(--pass-bg)">
+        <rect x="380" y="62" width="36" height="18" rx="2"/><rect x="424" y="62" width="36" height="18" rx="2"/><rect x="468" y="62" width="36" height="18" rx="2"/><rect x="512" y="62" width="36" height="18" rx="2"/><rect x="552" y="62" width="10" height="18" rx="2"/>
+      </g>
+      <text x="500" y="100" text-anchor="middle" font-size="10" fill="var(--pass)">pages pleines, la nouvelle page s'ajoute à la fin</text>
+
+      <path d="M216 42 L380 42" stroke="var(--text3)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+      <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="var(--text3)"/></marker></defs>
+      <text x="298" y="130" text-anchor="middle" font-size="10" fill="var(--text3)">c'est tout l'enjeu d'UUID v7</text>
+    </svg>
+  </div>
+
+  <p>L'écart n'a rien de théorique. Les mesures PostgreSQL de la section <a href="#benchmarks">Benchmarks réels</a> donnent un index environ 26 % plus volumineux, des pages feuilles fragmentées à près de 50 % et une lecture triée environ trois fois plus lente avec un UUID v4 qu'avec un UUID v7. C'est ce problème précis qu'UUID v7 a été conçu pour corriger.</p>
+
+  <h2 id="comment-v7-resout-ca">Comment UUID v7 résout ça</h2>
+  <p>UUID v7 garde les 128 bits habituels, mais les répartit autrement :</p>
+  <ul>
+    <li><strong>48 bits</strong> : horodatage Unix en millisecondes (<code>unix_ts_ms</code>)</li>
+    <li><strong>4 bits</strong> : version (toujours <code>0111</code>, soit 7)</li>
+    <li><strong>12 bits</strong> : aléatoire (<code>rand_a</code>)</li>
+    <li><strong>2 bits</strong> : variant RFC (toujours <code>10</code>)</li>
+    <li><strong>62 bits</strong> : aléatoire (<code>rand_b</code>)</li>
+  </ul>
+  <p>Comme les 48 premiers bits forment un horodatage croissant, deux UUID v7 générés à quelques millisecondes d'écart se trient naturellement dans le bon ordre quand on compare leurs octets de gauche à droite, exactement comme le ferait une clé auto-incrémentée.</p>
+
+  <div class="demo-wrap">
+    <svg id="v7Diagram" viewBox="0 0 640 120" width="100%" style="max-width:640px;display:block;margin:0 auto" role="img" aria-label="Répartition des 128 bits d'un UUID v7"></svg>
+    <p style="font-size:.82rem;color:var(--text3);margin-top:10px;text-align:center" id="v7Caption" aria-live="polite">Survolez ou touchez un segment pour voir le détail du champ.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:10px;font-size:.78rem">
+      <span style="display:flex;align-items:center;gap:5px"><span style="width:12px;height:12px;border-radius:3px;background:var(--primary);display:inline-block"></span>timestamp (48 bits)</span>
+      <span style="display:flex;align-items:center;gap:5px"><span style="width:12px;height:12px;border-radius:3px;background:var(--text3);display:inline-block"></span>version (4 bits)</span>
+      <span style="display:flex;align-items:center;gap:5px"><span style="width:12px;height:12px;border-radius:3px;background:var(--pass);display:inline-block"></span>rand_a (12 bits)</span>
+      <span style="display:flex;align-items:center;gap:5px"><span style="width:12px;height:12px;border-radius:3px;background:var(--warn);display:inline-block"></span>variant (2 bits)</span>
+      <span style="display:flex;align-items:center;gap:5px"><span style="width:12px;height:12px;border-radius:3px;background:var(--pass);opacity:.55;display:inline-block"></span>rand_b (62 bits)</span>
+    </div>
+  </div>
+
+  <p>Pour l'index, la conséquence est directe : les nouvelles valeurs ne se dispersent plus dans l'arbre, elles s'ajoutent en continu à la fin. On retrouve le comportement d'une clé séquentielle, tout en gardant les avantages d'un UUID : génération décentralisée et aucune coordination entre serveurs.</p>
+
+  <h2 id="utiliser-createversion7">Utiliser Guid.CreateVersion7() en .NET 9</h2>
+  <p>Le minimum vital tient en une ligne :</p>
+  <pre><code>Guid id = Guid.CreateVersion7();
+Console.WriteLine(id); // ex. 019171f3-7a4c-7e21-8b2a-1f6c4e8d9a01</code></pre>
+
+  <p>L'horodatage reste lisible après coup, ce qui est pratique pour le debug ou l'audit, sans colonne de date supplémentaire. Attention : .NET 9 ne fournit pas (encore) de méthode toute prête pour l'extraire. Il existe une demande ouverte sur le dépôt <code>dotnet/runtime</code> (<a href="https://github.com/dotnet/runtime/discussions/114036" target="_blank" rel="noopener">discussion n° 114036</a>), mais la propriété <code>Guid.Version</code> est bien disponible, et un petit utilitaire suffit :</p>
+  <pre><code>using System.Globalization;
+
+public static class GuidExtensions
+{
+    public static DateTimeOffset? GetTimestamp(this Guid id)
+    {
+        if (id.Version != 7) return null; // un v4 ne contient aucun horodatage
+
+        // ToString("N") restitue les octets dans l'ordre lisible de la RFC :
+        // les 12 premiers chiffres hexadécimaux sont les 48 bits d'horodatage.
+        long ms = long.Parse(id.ToString("N").AsSpan(0, 12), NumberStyles.HexNumber);
+        return DateTimeOffset.FromUnixTimeMilliseconds(ms);
+    }
+}
+
+DateTimeOffset? creeLe = id.GetTimestamp();
+Console.WriteLine(creeLe); // ex. 2026-10-05 14:32:07 +00:00</code></pre>
+
+  <p>Avec EF Core, le plus simple est de fournir la valeur directement comme valeur par défaut de la propriété. Aucune configuration côté base de données n'est nécessaire, contrairement à <code>NEWSEQUENTIALID()</code> :</p>
+  <pre><code>public class Commande
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public string Client { get; set; } = string.Empty;
+}
+
+// EF Core sait déjà que la valeur est fournie par l'application
+modelBuilder.Entity&lt;Commande&gt;()
+    .Property(c => c.Id)
+    .ValueGeneratedNever();</code></pre>
+
+  <table class="plain-table">
+    <thead><tr><th></th><th><code>Guid.NewGuid()</code> (v4)</th><th><code>Guid.CreateVersion7()</code> (v7)</th></tr></thead>
+    <tbody>
+      <tr><td>Disponibilité</td><td>Toutes versions de .NET</td><td>.NET 9+</td></tr>
+      <tr><td>Contenu</td><td>122 bits aléatoires</td><td>48 bits timestamp + 74 bits aléatoires</td></tr>
+      <tr><td>Triable par date de création</td><td>Non</td><td>Oui, nativement</td></tr>
+      <tr><td>Fragmentation d'index</td><td>Élevée à grande échelle</td><td>Faible, selon le moteur (voir plus bas)</td></tr>
+      <tr><td>Prévisible / devinable</td><td>Non</td><td>Partiellement (l'horodatage est en clair)</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="migration">Migration depuis Guid.NewGuid()</h2>
+  <p>Bonne nouvelle : la migration se fait presque toujours par étapes, sans opération « big bang ».</p>
+  <ol>
+    <li><strong>Identifier</strong> les <code>Guid.NewGuid()</code> utilisés comme clé primaire. C'est le seul cas où le changement apporte un gain mesurable. Un premier balayage rapide :
+      <pre><code>grep -rn "Guid.NewGuid()" votre-projet/ --include="*.cs"</code></pre>
+    </li>
+    <li><strong>Remplacer</strong> par <code>Guid.CreateVersion7()</code>, propriété par propriété, en commençant par les tables les plus sollicitées en écriture : c'est là que le gain se verra.</li>
+    <li><strong>Laisser en place les GUID v4 déjà stockés.</strong> Les deux formats cohabitent sans difficulté : v4 et v7 sont tous deux des <code>Guid</code> de 128 bits parfaitement valides. Une colonne, une clé étrangère ou une comparaison d'égalité ne fait aucune différence entre eux.</li>
+  </ol>
+  <div class="callout callout-warn">
+    <strong>Aucune conversion rétroactive n'est possible.</strong> Un UUID v4 n'a jamais contenu d'horodatage : il n'y a donc rien à « extraire » pour le transformer en v7 après coup. Les lignes existantes restent en v4, seules les nouvelles profitent du tri temporel. Ce n'est pas un problème : un index mixte se comporte comme si les v4 formaient un petit groupe de valeurs « historiques » dispersées, pendant que les v7 s'ajoutent proprement à la suite.
+  </div>
+
+  <h2 id="benchmarks">Benchmarks réels</h2>
+  <p>C'est ici que la plupart des articles sur UUID v7 se contentent d'une promesse générique de « moins de fragmentation ». En réalité, tout dépend du moteur de base de données, et c'est là que ça devient intéressant.</p>
+
+  <h3>PostgreSQL : un gain réel, mesuré à plusieurs reprises</h3>
+  <p>Sur PostgreSQL 18, Josef Machytka (credativ) a comparé les deux formats avec <code>pgstattuple</code> et <code>pageinspect</code>, qui permettent d'inspecter la structure interne de l'index page par page. Sur sa table de test :</p>
+  <table class="plain-table">
+    <thead><tr><th>Métrique</th><th>UUID v4</th><th>UUID v7</th></tr></thead>
+    <tbody>
+      <tr><td>Taille de l'index</td><td>~40 Mo</td><td>~31,6 Mo</td></tr>
+      <tr><td>Pages feuilles</td><td>4 861</td><td>3 832</td></tr>
+      <tr><td>Densité moyenne des pages feuilles</td><td>~71 %</td><td>~90 %</td></tr>
+      <tr><td>Fragmentation des pages feuilles</td><td>~50 %</td><td>0 %</td></tr>
+    </tbody>
+  </table>
+  <p>Sur une table plus volumineuse (2,5 Go), l'écart se confirme : 1 981 Mo d'index en v4 contre 1 504 Mo en v7. Le parcours trié (<code>ORDER BY id</code>) était, dans ses mesures, environ trois fois plus rapide avec v7. Un autre benchmark indépendant, publié sur DEV Community, relève une réduction d'index d'environ 22 % (174 Mo de moins), ce qui va dans le même sens. Les chiffres exacts varient selon la méthodologie et le volume ; la direction, elle, est cohérente.</p>
+  <p style="font-size:.82rem;color:var(--text3);margin-top:-8px">Sources : <a href="https://www.credativ.de/en/blog/postgresql-en/a-deeper-look-at-old-uuidv4-vs-new-uuidv7-in-postgresql-18/" target="_blank" rel="noopener">credativ.de, A deeper look at old UUIDv4 vs new UUIDv7 in PostgreSQL 18</a> et <a href="https://dev.to/umangsinha12/postgresql-uuid-performance-benchmarking-random-v4-and-time-based-v7-uuids-n9b" target="_blank" rel="noopener">DEV Community, PostgreSQL UUID Performance: Benchmarking Random (v4) and Time-based (v7) UUIDs</a>.</p>
+  <p><strong>Une précision importante :</strong> ce test s'appuie sur la fonction <code>uuidv7()</code> native de PostgreSQL 18, qui génère les valeurs côté base. Avec <code>Guid.CreateVersion7()</code> côté .NET, plusieurs identifiants créés dans la même milliseconde ne sont pas garantis d'être ordonnés entre eux. À fort débit d'insertion, cela peut atténuer le gain, et l'auteur du package <a href="https://www.nuget.org/packages/FastGuid" target="_blank" rel="noopener">FastGuid</a> va jusqu'à déconseiller <code>Guid.CreateVersion7()</code> pour les clés de base de données. Mesurez sur votre propre charge avant de généraliser.</p>
+
+  <h3>SQL Server : la surprise que peu d'articles mentionnent</h3>
+  <p>Sur SQL Server, l'histoire se complique, et c'est le genre de détail qu'on découvre généralement après la mise en production. SQL Server ne trie pas un <code>uniqueidentifier</code> octet par octet dans l'ordre naturel de la chaîne. D'après la documentation historique de Microsoft, l'ordre de comparaison réel est le suivant : <strong>les octets 10 à 15 d'abord, puis 8-9, puis 6-7, puis 4-5, et enfin 0 à 3</strong>.</p>
+  <p>Or un UUID v7 place son horodatage dans les <em>premiers</em> octets, ceux que SQL Server examine <em>en dernier</em>. Plusieurs retours d'expérience récents le confirment : <code>Guid.CreateVersion7()</code> utilisé tel quel comme clé primaire sur SQL Server se comporte, pour le tri de l'index, presque comme un UUID v4 ordinaire. Un développeur raconte qu'une opération d'insertion est passée de 20 minutes à plusieurs heures après ce changement, avant qu'il ne doive revenir en arrière sur chaque appel.</p>
+  <p style="font-size:.82rem;color:var(--text3);margin-top:-8px">Source : <a href="https://pejmannik.dev/blog/uuid_v7_for_sql_server_indexes_still_a_bad_idea/" target="_blank" rel="noopener">pejmannik.dev, UUID v7 for SQL Server Indexes: Still a Bad Idea</a>, qui documente ce mécanisme en détail.</p>
+  <p>Vous pouvez le vérifier vous-même, sur vos propres valeurs, avec l'onglet <a href="https://www.devstoolsbox.dev/fr/outils/generateur-guid-csharp/#compare" target="_blank" rel="noopener">Comparer</a> de notre générateur de GUID C# : il affiche l'ordre de tri réel de SQL Server à côté de l'ordre .NET et de l'ordre de la chaîne pour n'importe quelle paire de GUID.</p>
+
+  <div class="callout callout-info">
+    <strong>Ce que cela change en pratique :</strong> sur les moteurs qui comparent les octets dans l'ordre (PostgreSQL, et en principe MySQL/InnoDB ou SQLite, que je n'ai pas mesurés ici), <code>Guid.CreateVersion7()</code> va dans le bon sens, sous réserve du point sur le débit d'insertion vu plus haut. Sur SQL Server, pour un vrai bénéfice sur l'index, il faut soit garder <code>NEWSEQUENTIALID()</code> côté base (voir le Piège 3), soit générer le GUID avec un ordre d'octets réarrangé pour l'algorithme de tri de SQL Server, ce que <code>Guid.CreateVersion7()</code> ne fait pas nativement.
+  </div>
+
+  <h2 id="piege-securite">Piège 1 : ne jamais utiliser v7 pour la sécurité</h2>
+  <p>C'est le plus grave des trois, car il touche à la sécurité et pas seulement aux performances. Un UUID v7 est <strong>en partie prévisible</strong> par construction : n'importe qui peut lire la date de création directement dans la valeur, et un attaquant qui connaît à peu près le moment d'émission réduit fortement l'espace de recherche pour deviner une autre valeur émise au même moment.</p>
+  <p>Ne l'utilisez <strong>jamais</strong> pour :</p>
+  <ul>
+    <li>un jeton de session ;</li>
+    <li>un jeton de réinitialisation de mot de passe ;</li>
+    <li>une clé d'API ou tout secret équivalent.</li>
+  </ul>
+  <p>Dans ces cas, <code>Guid.NewGuid()</code> (v4) reste le bon choix : 122 bits réellement aléatoires, sans structure exploitable.</p>
+
+  <a href="https://www.devstoolsbox.dev/fr/outils/generateur-guid-csharp/#decideur" class="btn-cta">🤔 Pas sûr pour votre cas ? Laissez le Décideur trancher en 3 questions</a>
+
+  <h2 id="piege-migration-bdd">Piège 2 : migration en base existante</h2>
+  <p>Si votre table contient déjà des GUID v4 comme clé primaire et que vous passez à v7 uniquement pour les nouvelles lignes, l'index contiendra durablement les deux formats.</p>
+  <p><strong>C'est normal et sans danger.</strong> Les v7 continuent de s'ajouter proprement en fin d'index, tandis que les v4 historiques restent où ils sont, comme un bloc figé de valeurs dispersées créé avant la migration. La fragmentation ne s'aggrave pas avec le temps : elle se stabilise, pendant que la partie « saine » de l'index (les v7) grossit.</p>
+  <p>Ce qu'il ne faut <strong>pas</strong> faire : réécrire les anciennes valeurs v4 dans un format « v7 reconstitué » pour uniformiser. Un v4 n'a jamais contenu de vraie date de création, donc un v7 fabriqué à partir de lui serait une donnée inventée, pas une migration.</p>
+
+  <h2 id="piege-newsequentialid">Piège 3 : NEWSEQUENTIALID, v7 et SQL Server</h2>
+  <p>Si vous utilisez déjà <code>NEWSEQUENTIALID()</code> sur SQL Server, le problème de séquentialité est réglé, à la manière de SQL Server et avec le bon ordre d'octets pour son algorithme de tri (voir la section benchmarks). Passer à <code>Guid.CreateVersion7()</code> côté application garde un intérêt réel ailleurs : le code fonctionne à l'identique sur PostgreSQL et MySQL, et il permet de tester la génération d'identifiants dans des tests unitaires sans base de données.</p>
+  <p>En revanche, ne cumulez jamais les deux sur une même colonne SQL Server. Si la valeur est déjà fixée côté application par <code>Guid.CreateVersion7()</code>, <code>HasDefaultValueSql("NEWSEQUENTIALID()")</code> ne sert à rien. Et comme on vient de le voir, le format v7 seul ne vous donne pas, sur ce moteur précis, l'avantage d'index que vous pensez obtenir.</p>
+
+  <h2 id="quand-ne-pas-utiliser">Quand NE PAS utiliser v7</h2>
+  <p>UUID v7 n'est pas une amélioration universelle de <code>Guid.NewGuid()</code>. Voici trois situations où il n'apporte rien, voire complique les choses :</p>
+  <ul>
+    <li><strong>Systèmes distribués sans horloges synchronisées.</strong> Le tri de v7 suppose un ordre temporel cohérent entre les nœuds qui génèrent les identifiants. Un décalage d'horloge important entre serveurs casse en partie cette garantie.
+      <div class="callout callout-warn" style="margin-top:10px"><strong>En pratique :</strong> quelques millisecondes d'écart entre serveurs (avec NTP correctement configuré) ne posent aucun problème réel, la tolérance est large. C'est un décalage de plusieurs secondes, ou une horloge qui dérive sans synchronisation NTP, qui commence à mélanger visiblement l'ordre des identifiants.</div>
+    </li>
+    <li><strong>Génération centralisée par un seul point.</strong> Si un seul service ou une seule base génère tous les identifiants, un simple entier auto-incrémenté (<code>bigint</code>) fait aussi bien, pour un coût de stockage bien inférieur.</li>
+    <li><strong>Bases NoSQL avec identifiants générés par le moteur.</strong> La plupart imposent déjà leur propre stratégie d'ID, adaptée à leur stockage interne. Y substituer un UUID v7 n'apporte généralement rien.</li>
+  </ul>
+
+  <h2 id="conclusion">Conclusion</h2>
+  <p>Cinq points à retenir :</p>
+  <ol>
+    <li>UUID v7 encode un horodatage dans ses 48 premiers bits, et c'est ce qui le rend triable, contrairement à v4.</li>
+    <li>Le gain sur la fragmentation d'index est bien documenté sur PostgreSQL ; le principe vaut pour les moteurs qui trient les octets dans l'ordre, mais il se vérifie sur votre charge réelle.</li>
+    <li>Sur SQL Server, <code>Guid.CreateVersion7()</code> seul ne suffit pas, à cause de l'ordre de tri propre à <code>uniqueidentifier</code> : <code>NEWSEQUENTIALID()</code> reste la bonne réponse sur ce moteur.</li>
+    <li>La migration est progressive et sans risque : v4 et v7 cohabitent indéfiniment dans la même colonne.</li>
+    <li>Un v7 n'est jamais un secret : pour un jeton ou une clé d'API, restez sur v4.</li>
+  </ol>
+  <p><strong>La règle à retenir :</strong> v7 pour une clé primaire de base de données (après avoir vérifié le comportement réel sur votre moteur), v4 pour tout le reste.</p>
+
+  <a href="https://www.devstoolsbox.dev/fr/outils/generateur-guid-csharp/#generate" class="btn-cta">⚡ Générez et validez vos UUID v7 dans notre outil</a>
+  <p style="font-size:.85rem;color:var(--text3);margin-top:-8px">Conversion entre formats, décodage de l'horodatage, exports SQL/CSV/C# et comparateur d'ordre de tri évoqué plus haut : tout est gratuit et s'exécute dans votre navigateur.</p>
+
+  <div class="references">
+    <h3>Références</h3>
+    <ul class="ref-list">
+      <li><a href="https://datatracker.ietf.org/doc/html/rfc9562" target="_blank" rel="noopener">RFC 9562 — Universally Unique IDentifiers (2024)</a> : le standard qui définit UUID v7 et sa structure de bits.</li>
+      <li><a href="https://learn.microsoft.com/fr-fr/dotnet/api/system.guid.createversion7" target="_blank" rel="noopener">Microsoft Docs — Guid.CreateVersion7()</a> : documentation officielle .NET 9.</li>
+      <li><a href="https://github.com/dotnet/runtime/discussions/114036" target="_blank" rel="noopener">dotnet/runtime, discussion n° 114036</a> : demande d'une API native pour extraire l'horodatage d'un Guid v7.</li>
+      <li><a href="https://learn.microsoft.com/fr-fr/ef/core/modeling/generated-properties" target="_blank" rel="noopener">Microsoft Docs — EF Core, valeurs générées</a> : configuration d'une clé générée par l'application ou la base.</li>
+      <li><a href="https://www.nuget.org/packages/FastGuid" target="_blank" rel="noopener">FastGuid (NuGet)</a> : alternative de génération optimisée pour SQL Server et PostgreSQL, et sa mise en garde sur <code>CreateVersion7()</code>.</li>
+      <li><a href="https://www.credativ.de/en/blog/postgresql-en/a-deeper-look-at-old-uuidv4-vs-new-uuidv7-in-postgresql-18/" target="_blank" rel="noopener">credativ.de A deeper look at old UUIDv4 vs new UUIDv7 in PostgreSQL 18</a> : benchmark détaillé cité plus haut.</li>
+      <li><a href="https://pejmannik.dev/blog/uuid_v7_for_sql_server_indexes_still_a_bad_idea/" target="_blank" rel="noopener">pejmannik.dev, UUID v7 for SQL Server Indexes: Still a Bad Idea</a> : analyse du problème d'ordre de tri sur SQL Server.</li>
+    </ul>
+  </div>
+
+  <div class="related-tools">
+    <h3>Pour aller plus loin</h3>
+    <ul>
+      <li><a href="/fr/outils/generateur-guid-csharp/">→ Générateur de GUID C#</a> : génération v4/v7, validation, comparateur d'ordre de tri, analyseur de code.</li>
+      <li><a href="/fr/blog/new-guid-vs-guid-newguid/">→ new Guid() vs Guid.NewGuid()</a> : l'erreur silencieuse la plus courante en .NET.</li>
+      <li><a href="/fr/blog/guide-guid-csharp/">→ Guide GUID C# complet</a> : EF Core, ASP.NET Core, pièges SQL Server.</li>
+    </ul>
+  </div>
+</article>
+</main>
+
+<footer class="footer">
+  <p>&copy; 2026 <a href="/">DevToolbox</a> Outils gratuits pour les développeurs.
+  <a href="/fr/blog/">Blog</a> | <a href="/fr/a-propos/">À propos</a> | <a href="/fr/outils/contact/">Contact</a></p>
+</footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var saved = localStorage.getItem('devtoolbox-theme') ||
+    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  if (saved === 'dark') {
+    document.body.classList.add('dark');
+    var btn = document.getElementById('themeBtn');
+    if (btn) btn.textContent = '☀️ Clair';
+  }
+
+  // Diagramme des 128 bits : 32 nibbles hexadécimaux colorés par champ.
+  var FIELDS = [
+    { name: 'timestamp', bits: '48 bits', desc: 'Horodatage Unix en millisecondes. Rend la valeur triable par date de création.', nibbles: 12, color: 'var(--primary)' },
+    { name: 'version', bits: '4 bits', desc: 'Toujours 0111 (7). Identifie ce GUID comme un UUID v7.', nibbles: 1, color: 'var(--text3)' },
+    { name: 'rand_a', bits: '12 bits', desc: 'Aléatoire. Évite les collisions entre deux UUID générés à la même milliseconde.', nibbles: 3, color: 'var(--pass)' },
+    { name: 'variant', bits: '2 bits', desc: 'Toujours 10. Indique la conformité RFC 9562/4122.', nibbles: 1, color: 'var(--warn)' },
+    { name: 'rand_b', bits: '62 bits', desc: 'Aléatoire. Complète l\'unicité de la valeur.', nibbles: 15, color: 'var(--pass)', opacity: .55 }
+  ];
+  var svg = document.getElementById('v7Diagram');
+  var caption = document.getElementById('v7Caption');
+  if (svg) {
+    var x = 10, w = 18, gap = 2, groupGap = 8, y = 20, h = 50;
+    var ns = 'http://www.w3.org/2000/svg';
+    FIELDS.forEach(function (field) {
+      function showField() {
+        caption.textContent = field.name + ' (' + field.bits + ') : ' + field.desc;
+      }
+      for (var i = 0; i < field.nibbles; i++) {
+        var rect = document.createElementNS(ns, 'rect');
+        rect.setAttribute('x', x); rect.setAttribute('y', y);
+        rect.setAttribute('width', w); rect.setAttribute('height', h);
+        rect.setAttribute('rx', 3);
+        rect.setAttribute('fill', field.color);
+        if (field.opacity) rect.setAttribute('opacity', field.opacity);
+        rect.style.cursor = 'pointer';
+        rect.addEventListener('mouseenter', showField);
+        rect.addEventListener('click', showField);
+        svg.appendChild(rect);
+        x += w + gap;
+      }
+      x += groupGap - gap;
+    });
+    var label = document.createElementNS(ns, 'text');
+    label.setAttribute('x', x / 2); label.setAttribute('y', y + h + 18);
+    label.setAttribute('text-anchor', 'middle'); label.setAttribute('font-size', '11');
+    label.setAttribute('fill', 'var(--text3)');
+    label.textContent = '128 bits au total, soit 32 chiffres hexadécimaux';
+    svg.setAttribute('viewBox', '0 0 ' + (x + 10) + ' ' + (y + h + 30));
+    svg.appendChild(label);
+  }
+})();
+</script>
+</body>
+</html>

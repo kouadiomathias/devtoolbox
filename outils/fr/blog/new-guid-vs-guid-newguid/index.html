@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>new Guid() vs Guid.NewGuid() : le bug qui casse vos données</title>
+<meta name="description" content="new Guid() renvoie Guid.Empty, pas un nouvel ID  et ça compile sans erreur. Comprenez ce bug C# classique, détectez-le et corrigez-le en quelques minutes.">
+<meta name="keywords" content="new guid() vs guid.newguid(), guid.empty bug c#, new guid() bug, erreur guid c#, guid.newguid() c#, initialiseur de propriété guid">
+<meta name="robots" content="index, follow">
+<meta name="author" content="Mathias Kouadio">
+<link rel="canonical" href="https://www.devstoolsbox.dev/fr/blog/new-guid-vs-guid-newguid/">
+<link rel="alternate" hreflang="fr" href="https://www.devstoolsbox.dev/fr/blog/new-guid-vs-guid-newguid/">
+<link rel="alternate" hreflang="en" href="https://www.devstoolsbox.dev/tools/blog/new-guid-vs-guid-newguid/">
+<link rel="alternate" hreflang="x-default" href="https://www.devstoolsbox.dev/tools/blog/new-guid-vs-guid-newguid/">
+<link rel="stylesheet" href="article-styles.css">
+
+<meta property="og:title" content="new Guid() vs Guid.NewGuid() : le bug qui casse vos données">
+<meta property="og:description" content="new Guid() renvoie Guid.Empty, pas un nouvel ID — et ça compile sans erreur. Comment détecter et corriger ce piège C#.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://www.devstoolsbox.dev/fr/blog/new-guid-vs-guid-newguid/">
+<meta property="og:site_name" content="DevToolbox">
+<meta property="og:image" content="https://www.devstoolsbox.dev/og/new-guid-vs-guid-newguid-cover.png">
+<meta property="article:published_time" content="2026-10-04">
+<meta property="article:modified_time" content="2026-10-04">
+<meta property="article:author" content="Mathias Kouadio">
+
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="new Guid() vs Guid.NewGuid() : le bug qui casse vos données">
+<meta name="twitter:description" content="Pourquoi new Guid() compile sans erreur et produit pourtant des identifiants tous identiques — et comment corriger ça.">
+<meta name="twitter:image" content="https://www.devstoolsbox.dev/og/new-guid-vs-guid-newguid-cover.png">
+
+<script type="application/ld+json">
+{
+  "@context":"https://schema.org",
+  "@type":"TechArticle",
+  "headline":"new Guid() vs Guid.NewGuid() : le bug qui casse vos données",
+  "description":"Comprendre la différence entre new Guid() et Guid.NewGuid() en .NET, pourquoi la première est presque toujours un bug, et comment détecter les occurrences dans votre code.",
+  "image":"https://www.devstoolsbox.dev/og/new-guid-vs-guid-newguid-cover.png",
+  "datePublished":"2026-10-04",
+  "dateModified":"2026-10-04",
+  "inLanguage":"fr",
+  "author":{"@type":"Person","name":"Mathias Kouadio","url":"https://www.devstoolsbox.dev/fr/a-propos/"},
+  "publisher":{
+    "@type":"Organization",
+    "name":"DevToolbox",
+    "url":"https://www.devstoolsbox.dev/",
+    "logo":{"@type":"ImageObject","url":"https://www.devstoolsbox.dev/logo.svg"}
+  },
+  "mainEntityOfPage":{"@type":"WebPage","@id":"https://www.devstoolsbox.dev/fr/blog/new-guid-vs-guid-newguid/"}
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context":"https://schema.org",
+  "@type":"BreadcrumbList",
+  "itemListElement":[
+    {"@type":"ListItem","position":1,"name":"Accueil","item":"https://www.devstoolsbox.dev/"},
+    {"@type":"ListItem","position":2,"name":"Blog","item":"https://www.devstoolsbox.dev/fr/blog/"},
+    {"@type":"ListItem","position":3,"name":"new Guid() vs Guid.NewGuid()","item":"https://www.devstoolsbox.dev/fr/blog/new-guid-vs-guid-newguid/"}
+  ]
+}
+</script>
+</head>
+<body>
+<div class="page">
+
+<header class="site-header">
+  <a href="/" class="logo">DevToolbox</a>
+  <div class="header-controls">
+    <div class="pill-group">
+      <button class="pill-btn" id="themeBtn" onclick="document.body.classList.toggle('dark'); this.textContent = document.body.classList.contains('dark') ? '☀️ Clair' : '🌙 Sombre'; localStorage.setItem('devtoolbox-theme', document.body.classList.contains('dark') ? 'dark' : 'light');">🌙 Sombre</button>
+    </div>
+    <div class="pill-group">
+      <a href="/tools/blog/new-guid-vs-guid-newguid/" class="pill-btn">EN</a>
+      <a href="/fr/blog/new-guid-vs-guid-newguid/" class="pill-btn active">FR</a>
+    </div>
+  </div>
+</header>
+
+<nav class="breadcrumb" aria-label="Fil d'Ariane">
+  <ol>
+    <li><a href="/">Accueil</a></li>
+    <li><a href="/fr/blog/">Blog</a></li>
+    <li aria-current="page">new Guid() vs Guid.NewGuid()</li>
+  </ol>
+</nav>
+
+<main>
+<article class="article-card">
+  <h1>new Guid() vs Guid.NewGuid() : l'erreur silencieuse qui casse vos données</h1>
+
+  <div class="article-meta">
+    <span>Par <a href="/fr/a-propos/">Mathias Kouadio</a></span>
+    <span class="dot"></span>
+    <time datetime="2026-10-04">4 octobre 2026</time>
+    <span class="dot"></span>
+    <span>8 min de lecture</span>
+  </div>
+
+  <nav class="toc" aria-label="Sommaire">
+    <div class="toc-title">Sommaire</div>
+    <ol>
+      <li><a href="#ce-que-fait-new-guid">Ce que fait vraiment new Guid()</a></li>
+      <li><a href="#ce-que-fait-newguid">Ce que fait Guid.NewGuid()</a></li>
+      <li><a href="#pourquoi-ca-compile">Pourquoi les deux compilent sans erreur</a></li>
+      <li><a href="#comment-detecter">Comment détecter cette erreur dans votre code</a></li>
+      <li><a href="#comment-corriger">Comment corriger</a></li>
+      <li><a href="#piege-initialiseurs">Le piège des initialiseurs de propriété</a></li>
+      <li><a href="#comment-migrer">Comment migrer du code existant</a></li>
+      <li><a href="#resume">Résumé</a></li>
+    </ol>
+  </nav>
+
+  <p>Il y a quelques années, j'ai passé une après-midi entière à déboguer un import qui "perdait" des commandes en base. Le symptôme : sur 1000 lignes insérées depuis un script de migration, une seule survivait — les 999 autres écrasaient silencieusement la précédente à chaque <code>INSERT</code>, violation de contrainte de clé primaire après violation de contrainte, jusqu'à ce qu'un <code>try/catch</code> mal placé avale les erreurs et ne laisse passer que la toute première ligne.</p>
+  <p>La cause : une seule ligne de code, dans un constructeur de classe, qui ressemblait à ceci <code>public Guid Id { get; set; } = new Guid();</code>. Elle compile. Elle ne lève aucun avertissement. Et elle produit <code>00000000-0000-0000-0000-000000000000</code>, exactement le même identifiant, à chaque instanciation.</p>
+  <p>C'est l'un des bugs les plus courants et les plus silencieux de l'écosystème .NET. Voici exactement ce qui se passe, pourquoi le compilateur ne vous prévient pas, et comment le repérer dans une base de code existante avant qu'il ne cause le même genre de journée perdue.</p>
+
+  <h2 id="ce-que-fait-new-guid">Ce que fait vraiment new Guid()</h2>
+  <p><code>new Guid()</code> appelle le constructeur sans paramètre de la structure <code>System.Guid</code>. Comme pour n'importe quel <code>struct</code> en C#, le constructeur par défaut initialise chaque champ à sa valeur zéro — ici, 16 octets à zéro. Le résultat est toujours strictement identique :</p>
+
+  <div class="code-label">Exemple trois objets, un seul identifiant</div>
+  <pre><code>var client1 = new Commande();
+var client2 = new Commande();
+var client3 = new Commande();
+
+Console.WriteLine(client1.Id); // 00000000-0000-0000-0000-000000000000
+Console.WriteLine(client2.Id); // 00000000-0000-0000-0000-000000000000
+Console.WriteLine(client3.Id); // 00000000-0000-0000-0000-000000000000
+
+Console.WriteLine(client1.Id == client2.Id); // True
+Console.WriteLine(client1.Id == Guid.Empty); // True</code></pre>
+
+  <p>Trois objets métier distincts, créés à des moments différents, avec des données différentes et un seul et même identifiant. Si ce champ est votre clé primaire, la première insertion en base réussit ; toutes les suivantes entrent en conflit avec elle.</p>
+  <p><strong>Et le plus trompeur : ça compile sans le moindre avertissement.</strong> <code>new Guid()</code> est un appel de constructeur parfaitement valide sur une structure publique. Rien dans la syntaxe ne distingue un bug d'une intention délibérée.</p>
+
+  <h2 id="ce-que-fait-newguid">Ce que fait Guid.NewGuid()</h2>
+  <p><code>Guid.NewGuid()</code> est une méthode statique qui génère un UUID version 4 : 122 bits tirés d'un générateur aléatoire cryptographique, les 6 bits restants étant fixés pour indiquer la version et le variant RFC. Chaque appel produit une valeur différente :</p>
+
+  <div class="code-label">Exemple trois appels, trois identifiants</div>
+  <pre><code>var client1 = new Commande { Id = Guid.NewGuid() };
+var client2 = new Commande { Id = Guid.NewGuid() };
+var client3 = new Commande { Id = Guid.NewGuid() };
+
+Console.WriteLine(client1.Id); // ex. 3f2504e0-4f89-11d3-9a0c-0305e82c3301
+Console.WriteLine(client2.Id); // ex. a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11
+Console.WriteLine(client3.Id); // ex. 7c9e6679-7425-40de-944b-e07fc1f90ae7
+
+Console.WriteLine(client1.Id == client2.Id); // False</code></pre>
+
+  <p>Avec 122 bits d'aléatoire, l'espace de valeurs possibles est de 2<sup>122</sup> environ 5,3 × 10<sup>36</sup>. Pour donner un ordre de grandeur concret plutôt qu'un simple "c'est énorme" : en appliquant le paradoxe des anniversaires, il faudrait générer environ <strong>2,7 × 10<sup>18</sup> GUID v4</strong> (2,7 milliards de milliards) pour avoir seulement 50 % de chances d'obtenir ne serait-ce qu'<em>une seule</em> collision. À raison d'un milliard de GUID générés par seconde, en continu, ça représente environ <strong>86 ans</strong>. C'est le calcul exact, pas une approximation marketing — vous pouvez le refaire vous-même avec la formule <code>n ≈ √(2 × 2¹²² × ln 2)</code>.</p>
+
+  <div class="demo-wrap">
+    <div class="demo-toggle">
+      <button class="btn btn-primary btn-sm" id="demoBtn">▶ Voir la différence</button>
+    </div>
+    <div class="demo-grid" id="demoGrid" style="display:none">
+      <div class="demo-col demo-col-bad">
+        <div class="demo-col-header">❌ new Guid()</div>
+        <div class="demo-col-body">
+          <div class="demo-row"><span class="demo-row-label">Commande A</span><span class="demo-row-val">00000000-0000-0000-0000-000000000000</span></div>
+          <div class="demo-row"><span class="demo-row-label">Commande B</span><span class="demo-row-val">00000000-0000-0000-0000-000000000000</span></div>
+          <div class="demo-row"><span class="demo-row-label">Commande C</span><span class="demo-row-val">00000000-0000-0000-0000-000000000000</span></div>
+        </div>
+      </div>
+      <div class="demo-col demo-col-good">
+        <div class="demo-col-header">✅ Guid.NewGuid()</div>
+        <div class="demo-col-body" id="demoGoodBody"></div>
+      </div>
+    </div>
+    <p style="font-size:.82rem;color:var(--text3);margin-top:8px" id="demoCaption" aria-live="polite"></p>
+  </div>
+
+  <h2 id="pourquoi-ca-compile">Pourquoi les deux compilent sans erreur</h2>
+  <p>Rien, dans les règles du langage C#, n'interdit d'appeler le constructeur sans paramètre d'une structure publique. <code>Guid</code> est un <code>struct</code> comme un autre : <code>new Guid()</code> est syntaxiquement identique à <code>new DateTime()</code> ou <code>new TimeSpan()</code>, qui eux produisent des valeurs par défaut généralement inoffensives (une date minimale, une durée nulle). Le compilateur n'a aucun moyen de savoir que <em>pour ce type précis</em>, la valeur par défaut est presque toujours une erreur de logique plutôt qu'une intention.</p>
+  <p>Ce n'est pas une faiblesse propre à C# dans l'absolu, c'est une conséquence du fait que <code>Guid</code> est un value type avec un constructeur par défaut public. D'autres langages évitent ce piège différemment : en Java, <code>UUID</code> n'a pas de constructeur public sans argument (seulement <code>UUID.randomUUID()</code> ou un constructeur prenant les deux moitiés en <code>long</code>) ; en Python, le module <code>uuid</code> n'expose que des fonctions de génération explicites (<code>uuid4()</code>, etc.), pas de constructeur "vide" ; en Rust, le crate <code>uuid</code> exige explicitement <code>Uuid::new_v4()</code> ou <code>Uuid::nil()</code> — jamais une valeur zéro accidentelle via un simple <code>::new()</code> ambigu.</p>
+
+  <div class="callout callout-info">
+    <strong>C'est une spécificité C#,  ne vous blâmez pas.</strong> Ce n'est pas un manque d'attention individuel : c'est un angle mort du design de <code>System.Guid</code>, documenté et suffisamment répandu pour que des outils d'analyse statique (Roslyn analyzers, ReSharper) proposent des règles dédiées pour le détecter. Si vous venez de le découvrir dans votre propre code, vous êtes en bonne compagnie.
+  </div>
+
+  <h2 id="comment-detecter">Comment détecter cette erreur dans votre code</h2>
+  <p>La méthode la plus rapide pour un premier balayage reste la recherche textuelle :</p>
+  <pre><code>grep -rn "new Guid()" votre-projet/ --include="*.cs"</code></pre>
+  <p>C'est volontairement grossier : ça remonte aussi des faux positifs (un <code>new Guid()</code> en commentaire, par exemple), mais ça prend 5 secondes et couvre 100 % des fichiers. Pour une analyse continue plutôt qu'un balayage ponctuel, ReSharper et Rider permettent de définir un <em>pattern de structure</em> personnalisé qui déclenche un avertissement sur ce pattern précis — utile en intégration continue pour empêcher qu'il ne revienne.</p>
+
+  <a href="https://www.devstoolsbox.dev/fr/outils/generateur-guid-csharp/#analyze=cHVibGljIGNsYXNzIENvbW1hbmRlCnsKICAgIHB1YmxpYyBHdWlkIElkIHsgZ2V0OyBzZXQ7IH0gPSBuZXcgR3VpZCgpOyAvLyBnYXJkZSBjZSBidWcgZW4gdMOqdGUKfQ" class="btn-cta">🔍 Collez votre code — diagnostic en 2 secondes</a>
+  <p style="font-size:.85rem;color:var(--text3);margin-top:-8px">L'analyseur gratuit de DevToolbox détecte ce pattern automatiquement (et plusieurs autres pièges liés aux GUID) — aucune installation, tout tourne dans votre navigateur.</p>
+
+  <h2 id="comment-corriger">Comment corriger</h2>
+  <p>La correction dépend de ce que représente réellement votre propriété <code>Guid</code>. Trois cas couvrent la quasi-totalité des situations rencontrées.</p>
+
+  <h3>Cas 1:  Entité avec ID auto-généré</h3>
+  <p>Le cas le plus fréquent : l'entité a besoin d'un identifiant unique dès sa création.</p>
+  <pre><code>public class Commande
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Client { get; set; } = string.Empty;
+}</code></pre>
+
+  <h3>Cas 2: Entité avec ID fourni de l'extérieur</h3>
+  <p>Si l'ID doit être assigné explicitement (reçu d'une API externe, ou pas encore connu au moment de la construction), ne lui donnez pas de valeur par défaut trompeuse : rendez-le <code>nullable</code> pour que son absence soit visible au typage plutôt que masquée par un faux zéro.</p>
+  <pre><code>public class ImportLigne
+{
+    public Guid? IdExterne { get; set; } // null tant qu'il n'est pas fourni
+    public string Reference { get; set; } = string.Empty;
+}
+
+// Utilisation : le compilateur force à vérifier avant usage
+if (ligne.IdExterne is { } id)
+{
+    await _repo.AttacherAsync(id);
+}</code></pre>
+
+  <h3>Cas 3: Value object sans besoin d'identité</h3>
+  <p>Si la propriété <code>Guid</code> ne sert en réalité à rien (copier-collé d'un autre modèle, identité jamais consultée), la correction la plus honnête est souvent de la retirer complètement plutôt que de la "réparer".</p>
+  <pre><code>// Avant : un Id qui ne sert jamais
+public record Adresse
+{
+    public Guid Id { get; set; } = new Guid(); // inutilisé nulle part
+    public string Rue { get; init; } = string.Empty;
+    public string Ville { get; init; } = string.Empty;
+}
+
+// Après : un vrai value object, sans identité
+public record Adresse
+{
+    public string Rue { get; init; } = string.Empty;
+    public string Ville { get; init; } = string.Empty;
+}</code></pre>
+
+  <h2 id="piege-initialiseurs">Le piège des initialiseurs de propriété</h2>
+  <p>La forme la plus répandue de ce bug n'est presque jamais un <code>new Guid()</code> isolé en plein milieu d'une méthode — c'est un initialiseur de propriété, discret, qui s'exécute silencieusement à chaque instanciation :</p>
+  <pre><code>public Guid Id { get; set; } = new Guid(); // le plus répandu</code></pre>
+  <p>Une variante tout aussi fréquente et tout aussi fautive utilise <code>default</code> au lieu de <code>new Guid()</code> — le résultat est rigoureusement identique, puisque la valeur par défaut d'un <code>Guid</code> est elle aussi <code>Guid.Empty</code> :</p>
+  <pre><code>public Guid Id { get; set; } = default; // même bug, autre syntaxe</code></pre>
+
+  <div class="callout callout-warn">
+    <strong>Les deux lignes ci-dessus sont strictement équivalentes.</strong> <code>new Guid()</code>, <code>default(Guid)</code> et <code>default</code> (dans un contexte où le type est inféré comme <code>Guid</code>) produisent tous les trois <code>Guid.Empty</code>. Un correcteur automatique — ou une relecture de code — doit traiter les trois formes comme le même problème.
+  </div>
+
+  <p>La correction est la même que pour le Cas 1 plus haut : remplacez par <code>Guid.NewGuid()</code> pour une génération classique, ou par <code>Guid.CreateVersion7()</code> (.NET 9+) si cette propriété est une clé primaire de base de données — le format v7 trie naturellement par ordre de création, ce qui limite la fragmentation d'index sur une clé CLUSTERED.</p>
+  <pre><code>// .NET 9+ : identique en intention, meilleur comportement d'index
+public Guid Id { get; set; } = Guid.CreateVersion7();</code></pre>
+
+  <h2 id="comment-migrer">Comment migrer du code existant</h2>
+  <p>Sur une base de code déjà en production, corriger "à l'aveugle" peut casser des données déjà enregistrées. La démarche prudente :</p>
+  <ol>
+    <li><strong>Repérer</strong>: <code>grep -rn "new Guid()\|= default;" votre-projet/ --include="*.cs"</code>, ou collez le code dans l'analyseur pour une liste structurée avec numéros de ligne.</li>
+    <li><strong>Revoir chaque occurrence</strong>: classez-la dans l'un des trois cas ci-dessus ; ne corrigez jamais en masse sans regarder le contexte.</li>
+    <li><strong>Corriger</strong>: appliquez le remplacement adapté, un fichier à la fois si la base est grande.</li>
+    <li><strong>Tester</strong>: en particulier les tests qui comparaient explicitement un ID à <code>Guid.Empty</code> ou à une autre entité : ils reposaient peut-être, sans le vouloir, sur le bug lui-même.</li>
+  </ol>
+  <div class="callout callout-fail">
+    <strong>Attention aux données déjà en base.</strong> Si des lignes avec <code>Guid.Empty</code> comme identifiant existent déjà en production, corriger le code ne les corrige pas rétroactivement. Il faudra soit les identifier et leur attribuer un nouvel ID dans une migration séparée, soit, si elles sont peu nombreuses et sans dépendances, les supprimer et les recréer proprement.
+  </div>
+
+  <h2 id="resume">Résumé</h2>
+  <table class="dec-table">
+    <thead><tr><th></th><th><code>new Guid()</code></th><th><code>Guid.NewGuid()</code></th></tr></thead>
+    <tbody>
+      <tr><td>Résultat</td><td><code>Guid.Empty</code>, toujours identique</td><td>UUID v4 aléatoire, unique à chaque appel</td></tr>
+      <tr><td>Compile sans erreur ?</td><td>Oui, aucun avertissement</td><td>Oui</td></tr>
+      <tr><td>Usage légitime</td><td>Valeur sentinelle explicite (ex. "non défini")</td><td>Quasiment tous les autres cas</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Règle finale :</strong> utilisez systématiquement <code>Guid.NewGuid()</code> (ou <code>Guid.CreateVersion7()</code> pour une clé primaire sur .NET 9+), sauf lorsque vous avez explicitement besoin d'une valeur sentinelle représentant "aucun identifiant" — et dans ce cas, écrivez <code>Guid.Empty</code> plutôt que <code>new Guid()</code>, pour que l'intention soit lisible par la prochaine personne qui lira ce code.</p>
+
+  <a href="https://www.devstoolsbox.dev/fr/outils/generateur-guid-csharp/#analyze=cHVibGljIGNsYXNzIENvbW1hbmRlCnsKICAgIHB1YmxpYyBHdWlkIElkIHsgZ2V0OyBzZXQ7IH0gPSBuZXcgR3VpZCgpOyAvLyBnYXJkZSBjZSBidWcgZW4gdMOqdGUKfQ" class="btn-cta">🔍 Vérifiez votre code avec l'analyseur gratuit</a>
+
+  <div class="references">
+    <h3>Références</h3>
+    <ul class="ref-list">
+      <li><a href="https://learn.microsoft.com/fr-fr/dotnet/api/system.guid.-ctor" target="_blank" rel="noopener">Microsoft Docs — Guid() Constructeur</a>  documentation officielle du constructeur sans paramètre.</li>
+      <li><a href="https://learn.microsoft.com/fr-fr/dotnet/api/system.guid.newguid" target="_blank" rel="noopener">Microsoft Docs — Guid.NewGuid()</a>  documentation officielle de la méthode de génération.</li>
+      <li><a href="https://datatracker.ietf.org/doc/html/rfc9562" target="_blank" rel="noopener">RFC 9562 — Universally Unique IDentifiers (2024)</a>  standard définissant les versions d'UUID et leurs garanties d'unicité.</li>
+      <li><a href="https://learn.microsoft.com/fr-fr/dotnet/api/system.guid.createversion7" target="_blank" rel="noopener">Microsoft Docs — Guid.CreateVersion7() (.NET 9)</a>  alternative triée dans le temps pour les clés primaires.</li>
+    </ul>
+  </div>
+
+  <div class="related-tools">
+    <h3>Pour aller plus loin</h3>
+    <ul>
+      <li><a href="/fr/outils/generateur-guid-csharp/">→ Générateur de GUID C#</a> génération, validation, analyseur de code et export, tout en un.</li>
+      <li><a href="/fr/blog/guide-guid-csharp/">→ Guide GUID C# complet</a>  EF Core, ASP.NET Core, pièges SQL Server, UUID v7.</li>
+      <li><a href="/fr/blog/uuid-v4-vs-uuid-v7/">→ UUID v4 vs v7 : Benchmarks à 100M</a>  comparaison de performances avec données réelles.</li>
+    </ul>
+  </div>
+</article>
+</main>
+
+<footer class="footer">
+  <p>&copy; 2026 <a href="/">DevToolbox</a> — Outils gratuits pour les développeurs.
+  <a href="/fr/blog/">Blog</a> | <a href="/fr/a-propos/">À propos</a> | <a href="/fr/outils/contact/">Contact</a></p>
+</footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var saved = localStorage.getItem('devtoolbox-theme') ||
+    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  if (saved === 'dark') {
+    document.body.classList.add('dark');
+    var btn = document.getElementById('themeBtn');
+    if (btn) btn.textContent = '☀️ Clair';
+  }
+
+  // Démo visuelle uniquement — aucune exécution C# réelle, juste une
+  // illustration du contraste "toujours pareil" vs "toujours différent".
+  var btn = document.getElementById('demoBtn');
+  var grid = document.getElementById('demoGrid');
+  var goodBody = document.getElementById('demoGoodBody');
+  var caption = document.getElementById('demoCaption');
+  var shown = false;
+
+  function randomHex(len) {
+    var s = '';
+    for (var i = 0; i < len; i++) s += Math.floor(Math.random() * 16).toString(16);
+    return s;
+  }
+  function fakeV4() {
+    return randomHex(8) + '-' + randomHex(4) + '-4' + randomHex(3) + '-' +
+      (8 + Math.floor(Math.random() * 4)).toString(16) + randomHex(3) + '-' + randomHex(12);
+  }
+
+  btn.addEventListener('click', function () {
+    shown = !shown;
+    if (shown) {
+      var labels = ['Commande A', 'Commande B', 'Commande C'];
+      goodBody.innerHTML = labels.map(function (l) {
+        return '<div class="demo-row"><span class="demo-row-label">' + l + '</span><span class="demo-row-val">' + fakeV4() + '</span></div>';
+      }).join('');
+      grid.style.display = '';
+      btn.textContent = '▼ Masquer';
+      caption.textContent = 'Simulation visuelle — les valeurs de droite sont régénérées à chaque clic, celles de gauche ne changent jamais.';
+    } else {
+      grid.style.display = 'none';
+      btn.textContent = '▶ Voir la différence';
+      caption.textContent = '';
+    }
+  });
+})();
+</script>
+</body>
+</html>
